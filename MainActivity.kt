@@ -1,0 +1,655 @@
+package com.example.hesabdari
+
+import android.app.*
+import android.os.Bundle
+import android.database.sqlite.*
+import android.database.Cursor
+import android.content.Intent
+import android.net.Uri
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import java.math.BigDecimal
+import java.math.RoundingMode
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
+import android.graphics.Paint
+import android.text.TextPaint
+import android.text.StaticLayout
+import android.text.TextDirectionHeuristics
+import java.nio.charset.Charset
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.PBEKeySpec
+import java.security.SecureRandom
+import java.security.MessageDigest
+import android.util.Base64
+import android.view.*
+import android.widget.*
+
+class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 3) {
+    override fun onCreate(d: SQLiteDatabase) {
+        d.execSQL("CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT,address TEXT,kind TEXT)")
+        d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد')")
+        d.execSQL("CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP)")
+        d.execSQL("CREATE TABLE invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER,item_id INTEGER,item_name TEXT,qty REAL,price INTEGER,line_total INTEGER)")
+        d.execSQL("CREATE TABLE cash(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,title TEXT,party TEXT,amount INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP)")
+        d.execSQL("CREATE TABLE checks(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,number TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'در انتظار')")
+        d.execSQL("CREATE TABLE installments(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'باز',paid_amount INTEGER NOT NULL DEFAULT 0)")
+        d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
+        d.execSQL("ALTER TABLE invoice_lines ADD COLUMN unit_cost INTEGER NOT NULL DEFAULT 0")
+        d.execSQL("ALTER TABLE invoice_lines ADD COLUMN cogs_total INTEGER NOT NULL DEFAULT 0")
+        d.execSQL("CREATE TABLE installment_payments(id INTEGER PRIMARY KEY AUTOINCREMENT,installment_id INTEGER NOT NULL,amount INTEGER NOT NULL,paid_at TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(installment_id) REFERENCES installments(id))")
+    }
+    override fun onUpgrade(d: SQLiteDatabase, old: Int, now: Int) {
+        if (old < 2) {
+            d.execSQL("CREATE TABLE IF NOT EXISTS invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER,item_id INTEGER,item_name TEXT,qty REAL,price INTEGER,line_total INTEGER)")
+            d.execSQL("CREATE TABLE IF NOT EXISTS checks(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,number TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'در انتظار')")
+            d.execSQL("CREATE TABLE IF NOT EXISTS installments(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'باز')")
+        }
+        if (old < 3) {
+            d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
+            d.execSQL("UPDATE items SET avg_cost=buy WHERE avg_cost=0")
+            d.execSQL("ALTER TABLE invoice_lines ADD COLUMN unit_cost INTEGER NOT NULL DEFAULT 0")
+            d.execSQL("ALTER TABLE invoice_lines ADD COLUMN cogs_total INTEGER NOT NULL DEFAULT 0")
+            d.execSQL("ALTER TABLE installments ADD COLUMN paid_amount INTEGER NOT NULL DEFAULT 0")
+            d.execSQL("CREATE TABLE IF NOT EXISTS installment_payments(id INTEGER PRIMARY KEY AUTOINCREMENT,installment_id INTEGER NOT NULL,amount INTEGER NOT NULL,paid_at TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(installment_id) REFERENCES installments(id))")
+        }
+    }
+}
+
+class MainActivity : Activity() {
+    private lateinit var db: Db
+    private lateinit var body: LinearLayout
+    private lateinit var contactResults: LinearLayout
+    private val green = 0xFF176B50.toInt()
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        db = Db(this)
+        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+        val root = LinearLayout(this).apply { orientation=1; setPadding(16,20,16,12); setBackgroundColor(0xFFF4F7F5.toInt()) }
+        root.addView(txt("حسابداری حرفه‌ای من",25,true))
+        root.addView(txt("نسخه آفلاین • واحد پول: ریال",13,false))
+        body = LinearLayout(this).apply { orientation=1 }
+        root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1,0,1f))
+        setContentView(root); home(); enforcePinIfConfigured()
+    }
+    private fun txt(s:String,size:Int=15,bold:Boolean=false)=TextView(this).apply {
+        text=s; textSize=size.toFloat(); setTextColor(0xFF19372D.toInt()); setPadding(5,9,5,9)
+        if(bold) setTypeface(null,Typeface.BOLD)
+    }
+    private fun btn(s:String, f:()->Unit) {
+        body.addView(Button(this).apply { text=s; isAllCaps=false; textSize=14f; setOnClickListener{f()} },
+            LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=5 })
+    }
+    private fun field(h:String)=EditText(this).apply { hint=h; textSize=16f }
+    private fun ask(title:String, hints:List<String>, done:(List<String>)->Unit) {
+        val box=LinearLayout(this).apply { orientation=1; setPadding(18,4,18,4) }
+        val inputs=hints.map { field(it).also { e -> box.addView(e) } }
+        AlertDialog.Builder(this).setTitle(title).setView(box)
+            .setPositiveButton("ذخیره"){_,_->done(inputs.map{it.text.toString().trim()})}
+            .setNegativeButton("انصراف",null).show()
+    }
+    private fun rows(sql:String, render:(Cursor)->String) {
+        val c=db.readableDatabase.rawQuery(sql,null)
+        while(c.moveToNext()) body.addView(txt(render(c)))
+        c.close()
+    }
+    private fun home() {
+        body.removeAllViews()
+        body.addView(txt("داشبورد",20,true))
+        val d=db.readableDatabase
+        fun sum(q:String):Long=d.rawQuery(q,null).use{if(it.moveToFirst())it.getLong(0) else 0L}
+        body.addView(txt("کالا: ${sum("SELECT COUNT(*) FROM items")}   مخاطب: ${sum("SELECT COUNT(*) FROM contacts")}   فاکتور: ${sum("SELECT COUNT(*) FROM invoices")}"))
+        body.addView(txt("موجودی انبار (تعداد): ${sum("SELECT CAST(COALESCE(SUM(stock),0) AS INTEGER) FROM items")}"))
+        btn("مدیریت کالا و انبار",::items)
+        btn("مخاطبین و طرف‌حساب‌ها",::contacts)
+        btn("فاکتور خرید", { invoice("خرید") })
+        btn("فاکتور فروش", { invoice("فروش") })
+        btn("درآمد و هزینه",::cash)
+        btn("چک‌ها",::checks)
+        btn("اقساط",::installments)
+        btn("سوابق فاکتورها و ابطال امن",::invoiceHistory)
+        btn("گزارش‌های مالی",::reports)
+        btn("خروجی PDF و Excel (CSV)",::exportMenu)
+        btn("امنیت و رمز ورود",::securitySettings)
+        btn("پشتیبان‌گیری و بازیابی",::backupInfo)
+    }
+    private fun items() {
+        body.removeAllViews(); body.addView(txt("کالاها و موجودی",20,true))
+        btn("افزودن کالا"){ask("کالای جدید",listOf("نام کالا","کد کالا","قیمت خرید به ریال","قیمت فروش به ریال","موجودی اولیه","واحد")){v->
+            val buy = v[2].toLongOrNull()
+            val sell = v[3].toLongOrNull()
+            val stock = v[4].toDoubleOrNull()
+            if (v[0].isBlank() || buy == null || sell == null || stock == null || buy < 0 || sell < 0 || !stock.isFinite() || stock < 0) {
+                toast("نام، قیمت‌ها و موجودی را با مقادیر معتبر و غیرمنفی وارد کنید")
+                return@ask
+            }
+            db.writableDatabase.execSQL("INSERT INTO items(name,code,buy,sell,stock,unit,avg_cost) VALUES(?,?,?,?,?,?,?)",
+                arrayOf(v[0],v[1],buy,sell,stock,v[5].ifBlank{"عدد"},buy.toDouble()))
+            items()
+        }}
+        val itemRows=mutableListOf<Pair<Long,String>>()
+        db.readableDatabase.rawQuery("SELECT id,name FROM items ORDER BY name",null).use{c->while(c.moveToNext())itemRows.add(Pair(c.getLong(0),c.getString(1)))}
+        for ((id,name) in itemRows) {
+            val details=db.readableDatabase.rawQuery("SELECT code,buy,sell,stock,unit,avg_cost FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())"کد $id | $name | موجودی ${c.getDouble(3)} ${c.getString(4)} | خرید ${c.getLong(1)} | فروش ${c.getLong(2)} | میانگین بهای تمام‌شده ${c.getDouble(5).toLong()} ریال" else name}
+            body.addView(txt(details))
+            btn("ویرایش / حذف کالا: $name") {
+                AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("ویرایش اطلاعات", "حذف کالا")){_,choice->
+                    if(choice==0) {
+                        val current=db.readableDatabase.rawQuery("SELECT name,code,buy,sell,unit FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())listOf(c.getString(0),c.getString(1)?:"",c.getLong(2).toString(),c.getLong(3).toString(),c.getString(4)?:"عدد") else emptyList()}
+                        if(current.size==5) {
+                            val box=LinearLayout(this).apply{orientation=1;setPadding(18,4,18,4)}
+                            val fields=listOf("نام","کد","قیمت خرید","قیمت فروش","واحد").mapIndexed{i,label->field(label).also{it.setText(current[i]);box.addView(it)}}
+                            AlertDialog.Builder(this).setTitle("ویرایش کالا").setView(box).setPositiveButton("ذخیره"){_,_->
+                                val v=fields.map{it.text.toString().trim()}; val b=v[2].toLongOrNull(); val sell=v[3].toLongOrNull()
+                                if(v[0].isBlank()||b==null||sell==null||b<0||sell<0){toast("اطلاعات نامعتبر است");return@setPositiveButton}
+                                db.writableDatabase.execSQL("UPDATE items SET name=?,code=?,buy=?,sell=?,unit=? WHERE id=?",arrayOf(v[0],v[1],b,sell,v[4].ifBlank{"عدد"},id));items()
+                            }.setNegativeButton("انصراف",null).show()
+                        }
+                    } else {
+                        val stock=db.readableDatabase.rawQuery("SELECT stock FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())c.getDouble(0) else 0.0}
+                        val used=db.readableDatabase.rawQuery("SELECT COUNT(*) FROM invoice_lines WHERE item_id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())c.getLong(0) else 0L}
+                        if(stock!=0.0||used>0) toast("این کالا موجودی یا سابقه فاکتور دارد و برای حفظ سوابق حذف نمی‌شود")
+                        else {db.writableDatabase.delete("items","id=?",arrayOf(id.toString()));items()}
+                    }
+                }.show()
+            }
+        }
+        btn("بازگشت",::home)
+    }
+    private fun contacts() {
+        body.removeAllViews(); body.addView(txt("مخاطبین",20,true))
+        btn("افزودن مخاطب"){ask("مخاطب جدید",listOf("نام شخص یا شرکت","شماره تماس","نشانی","نوع: مشتری / فروشنده / هر دو")){v->
+            if(v[0].isNotBlank()) db.writableDatabase.execSQL("INSERT INTO contacts(name,phone,address,kind) VALUES(?,?,?,?)",v.toTypedArray())
+            contacts()
+        }}
+        val search=field("جستجوی نام"); body.addView(search)
+        btn("جستجو"){ showContactResults(search.text.toString()) }
+        contactResults = LinearLayout(this).apply { orientation = 1 }
+        body.addView(contactResults)
+        showContactResults("")
+        btn("مدیریت / ویرایش / حذف مخاطب") {
+            val contactRows=mutableListOf<Pair<Long,String>>()
+            db.readableDatabase.rawQuery("SELECT id,name FROM contacts ORDER BY name",null).use{c->while(c.moveToNext())contactRows.add(Pair(c.getLong(0),c.getString(1)))}
+            if(contactRows.isEmpty()){toast("مخاطبی ثبت نشده است");return@btn}
+            AlertDialog.Builder(this).setTitle("انتخاب مخاطب").setItems(contactRows.map{it.second}.toTypedArray()){_,which->
+                val (id,name)=contactRows[which]
+                AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("ویرایش", "حذف")){_,action->
+                    if(action==0){
+                        val current=db.readableDatabase.rawQuery("SELECT name,phone,address,kind FROM contacts WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())listOf(c.getString(0),c.getString(1)?:"",c.getString(2)?:"",c.getString(3)?:"")else emptyList()}
+                        if(current.size==4){val box=LinearLayout(this).apply{orientation=1;setPadding(18,4,18,4)};val f=listOf("نام","تلفن","نشانی","نوع").mapIndexed{i,h->field(h).also{it.setText(current[i]);box.addView(it)}}
+                            AlertDialog.Builder(this).setTitle("ویرایش مخاطب").setView(box).setPositiveButton("ذخیره"){_,_->if(f[0].text.isNullOrBlank())toast("نام الزامی است")else{db.writableDatabase.execSQL("UPDATE contacts SET name=?,phone=?,address=?,kind=? WHERE id=?",arrayOf(f[0].text.toString(),f[1].text.toString(),f[2].text.toString(),f[3].text.toString(),id));contacts()}}.setNegativeButton("انصراف",null).show()}
+                    } else {
+                        AlertDialog.Builder(this).setMessage("مخاطب حذف شود؟ سوابق فاکتورها به صورت متن حفظ می‌شوند.").setPositiveButton("حذف"){_,_->db.writableDatabase.delete("contacts","id=?",arrayOf(id.toString()));contacts()}.setNegativeButton("انصراف",null).show()
+                    }
+                }.show()
+            }.show()
+        }
+        btn("بازگشت",::home)
+    }
+    private fun showContactResults(term:String) {
+        contactResults.removeAllViews()
+        val c=db.readableDatabase.rawQuery("SELECT id,name,phone,kind FROM contacts WHERE name LIKE ? ORDER BY name",arrayOf("%$term%"))
+        while(c.moveToNext()) contactResults.addView(txt("${c.getInt(0)} | ${c.getString(1)} | ${c.getString(2)?: ""} | ${c.getString(3)?: ""}"))
+        c.close()
+        if (contactResults.childCount == 0) contactResults.addView(txt("موردی پیدا نشد"))
+    }
+    private data class InvoiceLine(val itemId:Long, val name:String, val qty:Double, val price:Long) {
+        val total:Long get() = BigDecimal.valueOf(qty)
+            .multiply(BigDecimal.valueOf(price))
+            .setScale(0, RoundingMode.DOWN)
+            .longValueExact()
+    }
+
+    private fun invoice(kind:String) {
+        val d=db.writableDatabase
+        val available=mutableListOf<Triple<Long,String,Double>>()
+        d.rawQuery("SELECT id,name,stock FROM items ORDER BY name",null).use { c ->
+            while(c.moveToNext()) available.add(Triple(c.getLong(0),c.getString(1),c.getDouble(2)))
+        }
+        if(available.isEmpty()) {
+            AlertDialog.Builder(this).setMessage("ابتدا کالا ثبت کن.").setPositiveButton("باشه",null).show()
+            return
+        }
+        ask("فاکتور $kind",listOf("نام خریدار / فروشنده")){ party ->
+            val checked=BooleanArray(available.size)
+            AlertDialog.Builder(this).setTitle("انتخاب کالاها (امکان انتخاب چند کالا)")
+                .setMultiChoiceItems(available.map{it.second}.toTypedArray(),checked){_,which,isChecked->checked[which]=isChecked}
+                .setPositiveButton("ادامه"){_,_->
+                    val selected=available.indices.filter{checked[it]}.map{available[it]}
+                    if(selected.isEmpty()){toast("حداقل یک کالا انتخاب کن");return@setPositiveButton}
+                    val lines=mutableListOf<InvoiceLine>()
+                    fun enterLine(index:Int) {
+                        if(index>=selected.size) {
+                            val total = try {
+                                lines.fold(0L) { acc, line -> Math.addExact(acc, line.total) }
+                            } catch (_: ArithmeticException) {
+                                toast("مبلغ کل فاکتور بیش از حد مجاز است")
+                                return
+                            }
+                            d.beginTransaction()
+                            try {
+                                val header=android.content.ContentValues().apply {
+                                    put("kind",kind); put("party",party[0]); put("total",total)
+                                }
+                                val invoiceId=d.insertOrThrow("invoices",null,header)
+                                for(line in lines) {
+                                    val values=android.content.ContentValues().apply {
+                                        put("invoice_id",invoiceId); put("item_id",line.itemId)
+                                        put("item_name",line.name); put("qty",line.qty)
+                                        put("price",line.price); put("line_total",line.total)
+                                    }
+                                    val oldStock = d.rawQuery("SELECT stock,avg_cost FROM items WHERE id=?", arrayOf(line.itemId.toString())).use { c ->
+                                        if (c.moveToFirst()) Pair(c.getDouble(0), c.getDouble(1)) else Pair(0.0, 0.0)
+                                    }
+                                    val unitCost = if (kind == "فروش") oldStock.second.toLong().coerceAtLeast(0L) else line.price
+                                    values.put("unit_cost", unitCost)
+                                    values.put("cogs_total", if (kind == "فروش") BigDecimal.valueOf(line.qty).multiply(BigDecimal.valueOf(unitCost)).setScale(0, RoundingMode.HALF_UP).longValueExact() else 0L)
+                                    d.insertOrThrow("invoice_lines",null,values)
+                                    if (kind == "خرید") {
+                                        val newStock = oldStock.first + line.qty
+                                        val newAverage = if (newStock > 0.0) ((oldStock.first * oldStock.second) + (line.qty * line.price.toDouble())) / newStock else line.price.toDouble()
+                                        d.execSQL("UPDATE items SET stock=?,avg_cost=? WHERE id=?", arrayOf(newStock, newAverage, line.itemId))
+                                    } else {
+                                        val changed = d.compileStatement(
+                                            "UPDATE items SET stock=stock-? WHERE id=? AND stock>=?"
+                                        ).run {
+                                            bindDouble(1, line.qty)
+                                            bindLong(2, line.itemId)
+                                            bindDouble(3, line.qty)
+                                            executeUpdateDelete()
+                                        }
+                                        if (changed != 1) throw IllegalStateException("موجودی ${line.name} کافی نیست")
+                                    }
+                                }
+                                d.setTransactionSuccessful()
+                                toast("فاکتور $kind با ${lines.size} قلم ثبت شد؛ مبلغ $total ریال")
+                            } catch(e:Exception) {
+                                toast("ثبت فاکتور انجام نشد: ${e.message ?: "خطای نامشخص"}")
+                            } finally { d.endTransaction() }
+                            home()
+                            return
+                        }
+                        val item=selected[index]
+                        val defaultPrice=d.rawQuery("SELECT "+(if(kind=="خرید")"buy" else "sell")+" FROM items WHERE id=?",arrayOf(item.first.toString())).use{c->if(c.moveToFirst())c.getLong(0).toString() else "0"}
+                        ask("ردیف ${index+1}: ${item.second}",listOf("تعداد (موجودی فعلی: ${item.third})","قیمت واحد به ریال (پیشنهادی: $defaultPrice)")){v->
+                            val qty=v[0].toDoubleOrNull()?:0.0
+                            val price=v[1].toLongOrNull()?:-1L
+                            val lineTotal=qty*price.toDouble()
+                            if(!qty.isFinite() || qty<=0 || BigDecimal.valueOf(qty).scale().coerceAtLeast(0)>3 || price<0 || !lineTotal.isFinite()) {
+                                toast("تعداد (حداکثر سه رقم اعشار) و قیمت را درست وارد کن")
+                                return@ask
+                            }
+                            val line = try { InvoiceLine(item.first,item.second,qty,price).also { it.total } }
+                                catch (_: ArithmeticException) {
+                                    toast("مبلغ این ردیف بیش از حد مجاز است")
+                                    return@ask
+                                }
+                            if(kind=="فروش" && qty>item.third) {toast("موجودی ${item.second} کافی نیست");return@ask}
+                            lines.add(line)
+                            enterLine(index+1)
+                        }
+                    }
+                    enterLine(0)
+                }
+                .setNegativeButton("انصراف",null).show()
+        }
+    }
+    private fun invoiceHistory() {
+        body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
+        rows("SELECT id,kind,COALESCE(party,''),total,created FROM invoices ORDER BY id DESC") {
+            "شماره ${it.getLong(0)} | ${it.getString(1)} | ${it.getString(2)} | ${it.getLong(3)} ریال | ${it.getString(4)}"
+        }
+        btn("ابطال فاکتور با اصلاح موجودی") {
+            ask("ابطال فاکتور", listOf("شماره فاکتور")) { v ->
+                val id = v[0].toLongOrNull()
+                if (id == null || id <= 0L) { toast("شماره فاکتور معتبر نیست"); return@ask }
+                val d = db.writableDatabase
+                d.beginTransaction()
+                try {
+                    val header = d.rawQuery("SELECT kind FROM invoices WHERE id=?", arrayOf(id.toString())).use { c ->
+                        if (c.moveToFirst()) c.getString(0) else null
+                    }
+                    if (header == null) { toast("فاکتور پیدا نشد"); return@ask }
+                    val lines = mutableListOf<Triple<Long, Double, String>>()
+                    d.rawQuery("SELECT item_id,qty,item_name FROM invoice_lines WHERE invoice_id=?", arrayOf(id.toString())).use { c ->
+                        while (c.moveToNext()) lines.add(Triple(c.getLong(0), c.getDouble(1), c.getString(2)))
+                    }
+                    for ((itemId, qty, name) in lines) {
+                        if (header == "خرید") {
+                            val changed = d.compileStatement("UPDATE items SET stock=stock-? WHERE id=? AND stock>=?").run {
+                                bindDouble(1, qty); bindLong(2, itemId); bindDouble(3, qty); executeUpdateDelete()
+                            }
+                            if (changed != 1) throw IllegalStateException("ابطال خرید $name باعث موجودی منفی می‌شود")
+                        } else {
+                            d.execSQL("UPDATE items SET stock=stock+? WHERE id=?", arrayOf(qty, itemId))
+                        }
+                    }
+                    d.delete("invoices", "id=?", arrayOf(id.toString()))
+                    d.delete("invoice_lines", "invoice_id=?", arrayOf(id.toString()))
+                    d.setTransactionSuccessful()
+                    toast("فاکتور $id با موفقیت باطل شد")
+                } catch (e: Exception) {
+                    toast("ابطال انجام نشد: ${e.message ?: "خطای نامشخص"}")
+                } finally { d.endTransaction() }
+                invoiceHistory()
+            }
+        }
+        btn("بازگشت",::home)
+    }
+
+    private fun cash() {
+        AlertDialog.Builder(this).setTitle("نوع تراکنش").setItems(arrayOf("درآمد","هزینه")){_,i->
+            val kind=if(i==0)"درآمد" else "هزینه"
+            ask("ثبت $kind",listOf("شرح","نام طرف حساب (اختیاری)","مبلغ به ریال")){v->
+                val n=v[2].toLongOrNull()
+                if(v[0].isBlank() || n == null || n <= 0L) { toast("شرح و مبلغ مثبت معتبر را وارد کنید"); return@ask }
+                db.writableDatabase.execSQL("INSERT INTO cash(kind,title,party,amount) VALUES(?,?,?,?)",arrayOf(kind,v[0],v[1],n))
+                toast("$kind ثبت شد");home()
+            }
+        }.show()
+    }
+    private fun checks() {
+        body.removeAllViews(); body.addView(txt("مدیریت چک‌ها",20,true))
+        btn("ثبت چک") { ask("چک جدید", listOf("دریافتی یا پرداختی", "نام طرف حساب", "شماره چک", "مبلغ به ریال", "تاریخ سررسید")) { v ->
+            val amount=v[3].toLongOrNull()
+            if(v[0].isBlank() || v[1].isBlank() || amount==null || amount<=0 || v[4].isBlank()) { toast("اطلاعات چک معتبر نیست"); return@ask }
+            db.writableDatabase.execSQL("INSERT INTO checks(kind,party,number,amount,due) VALUES(?,?,?,?,?)", arrayOf(v[0],v[1],v[2],amount,v[4])); checks()
+        } }
+        val c=db.readableDatabase.rawQuery("SELECT id,kind,party,number,amount,due,status FROM checks ORDER BY due,id",null)
+        while(c.moveToNext()) {
+            val id=c.getLong(0); val status=c.getString(6)
+            body.addView(txt("#${id} | ${c.getString(1)} | ${c.getString(2)} | چک ${c.getString(3)} | ${c.getLong(4)} ریال | سررسید ${c.getString(5)} | وضعیت: $status"))
+            btn("تغییر وضعیت چک #$id") {
+                val states=arrayOf("در انتظار","وصول‌شده","پرداخت‌شده","برگشتی","لغوشده")
+                AlertDialog.Builder(this).setTitle("وضعیت چک").setItems(states){_,which->
+                    db.writableDatabase.execSQL("UPDATE checks SET status=? WHERE id=?",arrayOf(states[which],id)); checks()
+                }.show()
+            }
+        }
+        c.close(); btn("بازگشت",::home)
+    }
+    private fun installments() {
+        body.removeAllViews(); body.addView(txt("مدیریت اقساط و پرداخت‌ها",20,true))
+        btn("ثبت قسط") { ask("قسط جدید", listOf("عنوان / طرف حساب", "مبلغ به ریال", "تاریخ سررسید")) { v ->
+            val amount=v[1].toLongOrNull()
+            if(v[0].isBlank() || amount==null || amount<=0 || v[2].isBlank()) { toast("اطلاعات قسط معتبر نیست"); return@ask }
+            db.writableDatabase.execSQL("INSERT INTO installments(title,amount,due) VALUES(?,?,?)",arrayOf(v[0],amount,v[2])); installments()
+        } }
+        val c=db.readableDatabase.rawQuery("SELECT id,title,amount,due,paid_amount,status FROM installments ORDER BY due,id",null)
+        while(c.moveToNext()) {
+            val id=c.getLong(0); val title=c.getString(1); val amount=c.getLong(2); val paid=c.getLong(4); val remaining=(amount-paid).coerceAtLeast(0)
+            body.addView(txt("#${id} | $title | کل: $amount ریال | پرداخت: $paid | مانده: $remaining | سررسید ${c.getString(3)} | ${c.getString(5)}"))
+            if(remaining>0) btn("ثبت پرداخت برای قسط #$id") { ask("پرداخت قسط",listOf("مبلغ پرداختی (مانده $remaining ریال)")){v->
+                val pay=v[0].toLongOrNull()
+                if(pay==null || pay<=0 || pay>remaining){toast("مبلغ باید مثبت و حداکثر برابر مانده باشد");return@ask}
+                val d=db.writableDatabase; d.beginTransaction()
+                try {
+                    d.execSQL("INSERT INTO installment_payments(installment_id,amount) VALUES(?,?)",arrayOf(id,pay))
+                    d.execSQL("UPDATE installments SET paid_amount=paid_amount+?,status=CASE WHEN paid_amount+?>=amount THEN 'تسویه‌شده' ELSE 'در حال پرداخت' END WHERE id=?",arrayOf(pay,pay,id))
+                    d.setTransactionSuccessful(); toast("پرداخت ثبت شد")
+                } catch(e:Exception){toast("خطا: ${e.message}")} finally {d.endTransaction()}
+                installments()
+            } }
+            btn("نمایش گردش پرداخت قسط #$id") {
+                val history=StringBuilder()
+                db.readableDatabase.rawQuery("SELECT amount,paid_at FROM installment_payments WHERE installment_id=? ORDER BY id",arrayOf(id.toString())).use{p->while(p.moveToNext())history.append("${p.getLong(0)} ریال - ${p.getString(1)}\n")}
+                AlertDialog.Builder(this).setTitle("پرداخت‌های $title").setMessage(if(history.isEmpty())"پرداختی ثبت نشده" else history.toString()).setPositiveButton("بستن",null).show()
+            }
+        }
+        c.close(); btn("بازگشت",::home)
+    }
+    private fun pinPrefs() = getSharedPreferences("app_security", MODE_PRIVATE)
+    private fun derivePin(pin:String, salt:ByteArray):ByteArray {
+        val spec=PBEKeySpec(pin.toCharArray(),salt,120000,256)
+        return try { SecretKeyFactory.getInstance("PBKDF2WithHmacSHA1").generateSecret(spec).encoded } finally { spec.clearPassword() }
+    }
+    private fun verifyPin(pin:String):Boolean {
+        val saltText=pinPrefs().getString("salt",null) ?: return false
+        val hashText=pinPrefs().getString("hash",null) ?: return false
+        val salt=Base64.decode(saltText,Base64.NO_WRAP); val expected=Base64.decode(hashText,Base64.NO_WRAP)
+        return MessageDigest.isEqual(expected,derivePin(pin,salt))
+    }
+    private fun storePin(pin:String) {
+        val salt=ByteArray(16); SecureRandom().nextBytes(salt); val hash=derivePin(pin,salt)
+        pinPrefs().edit().putString("salt",Base64.encodeToString(salt,Base64.NO_WRAP)).putString("hash",Base64.encodeToString(hash,Base64.NO_WRAP)).apply()
+    }
+    private fun enforcePinIfConfigured() {
+        if(pinPrefs().getString("hash",null)==null) return
+        val input=EditText(this).apply{hint="رمز ورود";inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        val dialog=AlertDialog.Builder(this).setTitle("قفل حسابداری").setMessage("برای ورود، رمز شش‌رقمی یا بیشتر را وارد کنید.").setView(input).setCancelable(false).setPositiveButton("ورود",null).create()
+        dialog.setOnShowListener { dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            if(verifyPin(input.text.toString())) dialog.dismiss() else {input.error="رمز نادرست است"}
+        } }
+        dialog.show()
+    }
+    private fun securitySettings() {
+        val configured=pinPrefs().getString("hash",null)!=null
+        if(!configured) { changePinDialog(false); return }
+        val old=EditText(this).apply{hint="رمز فعلی";inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        AlertDialog.Builder(this).setTitle("تأیید رمز فعلی").setView(old).setPositiveButton("ادامه"){_,_->
+            if(verifyPin(old.text.toString())) changePinDialog(true) else toast("رمز فعلی نادرست است")
+        }.setNegativeButton("انصراف",null).show()
+    }
+    private fun changePinDialog(allowRemove:Boolean) {
+        val box=LinearLayout(this).apply{orientation=1;setPadding(18,4,18,4)}
+        val pin=EditText(this).apply{hint="رمز جدید (حداقل ۶ رقم)";inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        val confirm=EditText(this).apply{hint="تکرار رمز جدید";inputType=android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_VARIATION_PASSWORD}
+        box.addView(pin);box.addView(confirm)
+        val builder=AlertDialog.Builder(this).setTitle("تنظیم رمز ورود").setView(box).setPositiveButton("ذخیره",null).setNegativeButton("انصراف",null)
+        if(allowRemove) builder.setNeutralButton("حذف رمز",null)
+        val dialog=builder.create(); dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val a=pin.text.toString(); val b=confirm.text.toString()
+                if(a.length<6 || a.any{!it.isDigit()}) {pin.error="حداقل شش رقم وارد کنید";return@setOnClickListener}
+                if(a!=b){confirm.error="تکرار رمز مطابقت ندارد";return@setOnClickListener}
+                storePin(a);toast("رمز ورود ذخیره شد");dialog.dismiss()
+            }
+            if(allowRemove) dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                pinPrefs().edit().clear().apply();toast("رمز ورود غیرفعال شد");dialog.dismiss()
+            }
+        };dialog.show()
+    }
+
+    private fun reports() {
+        body.removeAllViews(); body.addView(txt("گزارش مالی و سود کالا",20,true))
+        val d=db.readableDatabase
+        fun total(q:String)=d.rawQuery(q,null).use{if(it.moveToFirst())it.getLong(0) else 0L}
+        val inc=total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد'")
+        val exp=total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه'")
+        val buy=total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='خرید'")
+        val sell=total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='فروش'")
+        val cogs=total("SELECT COALESCE(SUM(cogs_total),0) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.kind='فروش'")
+        val gross=sell-cogs
+        val net=gross+inc-exp
+        body.addView(txt("درآمدهای متفرقه: $inc ریال")); body.addView(txt("هزینه‌های متفرقه: $exp ریال"))
+        body.addView(txt("مجموع خرید کالا: $buy ریال")); body.addView(txt("مجموع فروش کالا: $sell ریال"))
+        body.addView(txt("بهای تمام‌شده کالای فروش‌رفته (میانگین موزون): $cogs ریال"))
+        body.addView(txt("سود ناخالص فروش کالا: $gross ریال",18,true))
+        body.addView(txt("نتیجه عملیاتی ساده (سود ناخالص + درآمد متفرقه - هزینه متفرقه): $net ریال",18,true))
+        body.addView(txt("فاکتورهای ثبت‌شده در نسخه‌های قبلی، بهای تمام‌شده ذخیره‌شده ندارند و در سود ناخالص تاریخی لحاظ نمی‌شوند."))
+        body.addView(txt("این گزارش بر مبنای میانگین موزون متحرک محاسبه می‌شود و جایگزین دفاتر قانونی/مالیاتی نیست."))
+        btn("مانده طرف‌حساب‌ها",::partyBalances)
+        btn("بازگشت",::home)
+    }
+
+    private fun partyBalances() {
+        body.removeAllViews(); body.addView(txt("مانده طرف‌حساب‌ها",20,true))
+        body.addView(txt("فروش نسیه/فاکتور فروش، طلب را افزایش می‌دهد؛ دریافت ثبت‌شده از طرف‌حساب آن را کم می‌کند. خرید، بدهی را افزایش می‌دهد و هزینه پرداختی به طرف‌حساب آن را کم می‌کند."))
+        val names=linkedSetOf<String>()
+        db.readableDatabase.rawQuery("SELECT DISTINCT party FROM invoices WHERE TRIM(COALESCE(party,''))<>'' UNION SELECT DISTINCT party FROM cash WHERE TRIM(COALESCE(party,''))<>'' ORDER BY party",null).use{c->while(c.moveToNext())names.add(c.getString(0))}
+        if(names.isEmpty()) body.addView(txt("طرف‌حسابی ثبت نشده است"))
+        for(name in names) {
+            fun amount(sql:String):Long=db.readableDatabase.rawQuery(sql,arrayOf(name)).use{c->if(c.moveToFirst())c.getLong(0) else 0L}
+            val sales=amount("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='فروش' AND party=?")
+            val purchases=amount("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='خرید' AND party=?")
+            val receipts=amount("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد' AND party=?")
+            val payments=amount("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه' AND party=?")
+            val receivable=sales-receipts
+            val payable=purchases-payments
+            body.addView(txt("$name | مانده طلب (مثبت=طلب، منفی=بستانکاری): $receivable ریال | مانده بدهی (مثبت=بدهی، منفی=پیش‌پرداخت): $payable ریال"))
+        }
+        body.addView(txt("این خلاصه بر اساس نام یکسان واردشده در فاکتور و دریافت/پرداخت است؛ چک‌ها و اقساط در آن منظور نشده‌اند."))
+        btn("بازگشت به گزارش",::reports)
+    }
+
+    private val EXPORT_PDF = 4103
+    private val EXPORT_CSV = 4104
+    private var pendingExport = ""
+    private fun exportMenu() {
+        AlertDialog.Builder(this).setTitle("خروجی گزارش‌ها").setItems(arrayOf("گزارش PDF", "گزارش Excel (CSV سازگار با Excel)")){_,which->
+            pendingExport=if(which==0)"pdf" else "csv"
+            val intent=Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type=if(which==0)"application/pdf" else "text/csv"
+                putExtra(Intent.EXTRA_TITLE,if(which==0)"hesabdari-report.pdf" else "hesabdari-report.csv")
+            }
+            startActivityForResult(intent,if(which==0)EXPORT_PDF else EXPORT_CSV)
+        }.show()
+    }
+    private fun exportCsv(uri:Uri) {
+        val d=db.readableDatabase
+        val out=contentResolver.openOutputStream(uri) ?: throw IllegalStateException("فایل مقصد باز نشد")
+        out.bufferedWriter(Charset.forName("UTF-8")).use { w ->
+            w.write("\uFEFF")
+            w.write("گزارش حسابداری\nبخش,شناسه,شرح,طرف حساب,تاریخ,مبلغ,وضعیت\n")
+            fun dump(section:String,sql:String,mapper:(Cursor)->List<String>) {
+                d.rawQuery(sql,null).use { c -> while(c.moveToNext()) {
+                    val values=listOf(section)+mapper(c)
+                    w.write(values.joinToString(","){csv(it)}+"\n")
+                } }
+            }
+            dump("مخاطب","SELECT id,name,phone,address,kind FROM contacts ORDER BY id"){listOf(it.getString(0),it.getString(1),it.getString(2)?:"",it.getString(3)?:"",it.getString(4)?:"", "")}
+            dump("کالا","SELECT id,name,stock,avg_cost FROM items ORDER BY id"){listOf(it.getString(0),it.getString(1),"", "",it.getString(2),it.getString(3),"")}
+            dump("فاکتور","SELECT id,kind,party,created,total FROM invoices ORDER BY id"){listOf(it.getString(0),it.getString(1),it.getString(2),it.getString(3),it.getString(4),"")}
+            dump("ردیف فاکتور","SELECT id,invoice_id,item_name,qty,price,line_total,cogs_total FROM invoice_lines ORDER BY id"){listOf(it.getString(0),"فاکتور #${it.getString(1)}",it.getString(2),"",it.getString(3),it.getString(5),it.getString(6))}
+            dump("درآمد و هزینه","SELECT id,kind,title,party,created,amount FROM cash ORDER BY id"){listOf(it.getString(0),it.getString(2),it.getString(3),it.getString(4),it.getString(5),it.getString(1))}
+            dump("چک","SELECT id,kind,party,due,amount,status FROM checks ORDER BY id"){listOf(it.getString(0),it.getString(1),it.getString(2),it.getString(3),it.getString(4),it.getString(5))}
+            dump("قسط","SELECT id,title,title,due,amount,status FROM installments ORDER BY id"){listOf(it.getString(0),it.getString(1),"",it.getString(3),it.getString(4),it.getString(5))}
+            dump("پرداخت قسط","SELECT id,installment_id,amount,paid_at FROM installment_payments ORDER BY id"){listOf(it.getString(0),"قسط #${it.getString(1)}","",it.getString(3),it.getString(2),"","")}
+        }
+        toast("فایل CSV آماده شد؛ در Excel باز می‌شود")
+    }
+    private fun csv(v:String):String="\""+v.replace("\"","\"\"")+"\""
+    private fun exportPdf(uri:Uri) {
+        val d=db.readableDatabase
+        fun sum(q:String)=d.rawQuery(q,null).use{if(it.moveToFirst())it.getLong(0) else 0L}
+        val sales=sum("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='فروش'")
+        val purchases=sum("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='خرید'")
+        val cogs=sum("SELECT COALESCE(SUM(cogs_total),0) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.kind='فروش'")
+        val income=sum("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد'")
+        val expense=sum("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه'")
+        val doc=PdfDocument(); val page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,1).create())
+        val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{textSize=17f;color=android.graphics.Color.BLACK}
+        val lines=listOf("گزارش حسابداری", "تاریخ تهیه: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.US).format(java.util.Date())}","مجموع فروش: $sales ریال","مجموع خرید: $purchases ریال","بهای تمام‌شده کالای فروش‌رفته: $cogs ریال","سود ناخالص: ${sales-cogs} ریال","درآمد متفرقه: $income ریال","هزینه متفرقه: $expense ریال","نتیجه عملیاتی ساده: ${sales-cogs+income-expense} ریال","مبنای بهای تمام‌شده: میانگین موزون متحرک","این گزارش برای کنترل داخلی است و جایگزین اسناد قانونی نیست.")
+        var y=48
+        for(line in lines) {
+            val layout=StaticLayout.Builder.obtain(line,0,line.length,paint,505)
+                .setAlignment(android.text.Layout.Alignment.ALIGN_OPPOSITE)
+                .setTextDirection(TextDirectionHeuristics.RTL)
+                .setIncludePad(true).build()
+            page.canvas.save(); page.canvas.translate(45f,y.toFloat()); layout.draw(page.canvas); page.canvas.restore()
+            y += layout.height + 18
+        }
+        doc.finishPage(page)
+        try { contentResolver.openOutputStream(uri)?.use{doc.writeTo(it)} ?: throw IllegalStateException("فایل مقصد باز نشد") }
+        finally { doc.close() }
+        toast("گزارش PDF ذخیره شد")
+    }
+    private val BACKUP_CREATE = 4101
+    private val BACKUP_OPEN = 4102
+
+    private fun backupInfo() {
+        AlertDialog.Builder(this).setTitle("پشتیبان‌گیری و بازیابی")
+            .setMessage("از پایگاه داده برنامه یک فایل پشتیبان تهیه کنید. بازیابی، اطلاعات فعلی برنامه را با اطلاعات فایل جایگزین می‌کند؛ پیش از بازیابی حتماً نسخه پشتیبان تازه بگیرید.")
+            .setPositiveButton("تهیه پشتیبان") { _, _ ->
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
+                    putExtra(Intent.EXTRA_TITLE, "hesabdari-backup.db")
+                }
+                startActivityForResult(i, BACKUP_CREATE)
+            }
+            .setNeutralButton("بازیابی پشتیبان") { _, _ ->
+                AlertDialog.Builder(this).setMessage("هشدار: بازیابی، اطلاعات فعلی را جایگزین می‌کند. ادامه می‌دهید؟")
+                    .setPositiveButton("انتخاب فایل") { _, _ ->
+                        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                            addCategory(Intent.CATEGORY_OPENABLE); type = "application/octet-stream"
+                        }
+                        startActivityForResult(i, BACKUP_OPEN)
+                    }.setNegativeButton("انصراف", null).show()
+            }.setNegativeButton("بستن", null).show()
+    }
+
+    @Deprecated("Use Activity Result APIs in a future update")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (resultCode != RESULT_OK) return
+        val uri = data?.data ?: return
+        try {
+            when (requestCode) {
+                BACKUP_CREATE -> exportDatabase(uri)
+                BACKUP_OPEN -> importDatabase(uri)
+                EXPORT_PDF -> exportPdf(uri)
+                EXPORT_CSV -> exportCsv(uri)
+            }
+        } catch (e: Exception) {
+            toast("عملیات پشتیبان انجام نشد: ${e.message ?: "خطای فایل"}")
+        }
+    }
+
+    private fun exportDatabase(uri: Uri) {
+        val d = db.readableDatabase
+        d.rawQuery("PRAGMA wal_checkpoint(FULL)", null).use { }
+        db.close()
+        try {
+            contentResolver.openOutputStream(uri)?.use { out ->
+                FileInputStream(getDatabasePath("hesabdari.db")).use { input -> input.copyTo(out) }
+            } ?: throw IllegalStateException("فایل مقصد باز نشد")
+            toast("فایل پشتیبان ذخیره شد")
+        } finally { db = Db(this) }
+    }
+
+    private fun importDatabase(uri: Uri) {
+        // Validate the incoming SQLite file before replacing the current database.
+        val temp = java.io.File(cacheDir, "restore-check.db")
+        contentResolver.openInputStream(uri)?.use { input -> FileOutputStream(temp).use { output -> input.copyTo(output) } }
+            ?: throw IllegalStateException("فایل انتخاب‌شده قابل خواندن نیست")
+        val check = SQLiteDatabase.openDatabase(temp.absolutePath, null, SQLiteDatabase.OPEN_READONLY)
+        try {
+            check.rawQuery("SELECT name FROM sqlite_master WHERE type='table' AND name='items'", null).use {
+                if (!it.moveToFirst()) throw IllegalArgumentException("این فایل، پشتیبان معتبر حسابداری نیست")
+            }
+            val required = setOf("contacts", "items", "invoices", "invoice_lines", "cash", "checks", "installments")
+            val present = mutableSetOf<String>()
+            check.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { c ->
+                while (c.moveToNext()) present.add(c.getString(0))
+            }
+            if (!present.containsAll(required)) throw IllegalArgumentException("ساختار فایل پشتیبان کامل نیست")
+            check.rawQuery("PRAGMA integrity_check", null).use { c ->
+                if (!c.moveToFirst() || c.getString(0) != "ok") throw IllegalArgumentException("سلامت پایگاه داده تأیید نشد")
+            }
+        } finally { check.close() }
+        db.close()
+        try {
+            val target = getDatabasePath("hesabdari.db")
+            // Remove old WAL/SHM files so they cannot replay stale pages over the restored database.
+            File(target.absolutePath + "-wal").delete()
+            File(target.absolutePath + "-shm").delete()
+            val staged = File(target.parentFile, "hesabdari-restore.tmp")
+            temp.copyTo(staged, overwrite = true)
+            if (target.exists() && !target.delete()) throw IllegalStateException("پایگاه داده قبلی حذف نشد")
+            if (!staged.renameTo(target)) {
+                staged.copyTo(target, overwrite = true)
+                staged.delete()
+            }
+            toast("بازیابی انجام شد")
+        } finally {
+            db = Db(this)
+            db.writableDatabase
+            temp.delete()
+        }
+        home()
+    }
+
+    private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+}
