@@ -81,7 +81,83 @@ class MainActivity : Activity() {
         body.addView(Button(this).apply { text=s; isAllCaps=false; textSize=14f; setOnClickListener{f()} },
             LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=5 })
     }
-    private fun field(h:String)=EditText(this).apply { hint=h; textSize=16f }
+    
+private fun isMoneyHint(h: String): Boolean {
+    return h.contains("مبلغ") ||
+           h.contains("قیمت") ||
+           h.contains("ریال")
+}
+
+private fun cleanAmount(value: String): String {
+    return value
+        .replace(",", "")
+        .replace("٬", "")
+        .replace('۰', '0')
+        .replace('۱', '1')
+        .replace('۲', '2')
+        .replace('۳', '3')
+        .replace('۴', '4')
+        .replace('۵', '5')
+        .replace('۶', '6')
+        .replace('۷', '7')
+        .replace('۸', '8')
+        .replace('۹', '9')
+        .replace('٠', '0')
+        .replace('١', '1')
+        .replace('٢', '2')
+        .replace('٣', '3')
+        .replace('٤', '4')
+        .replace('٥', '5')
+        .replace('٦', '6')
+        .replace('٧', '7')
+        .replace('٨', '8')
+        .replace('٩', '9')
+}
+
+private fun formatAmount(value: String): String {
+    val digits = cleanAmount(value).filter { it.isDigit() }
+    if (digits.isEmpty()) return ""
+    return digits.reversed().chunked(3)
+        .joinToString(",").reversed()
+}
+
+private fun field(h: String) = EditText(this).apply {
+    hint = h
+    textSize = 16f
+
+    if (isMoneyHint(h)) {
+        addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(
+                s: CharSequence?, start: Int, count: Int, after: Int
+            ) {}
+
+            override fun onTextChanged(
+                s: CharSequence?, start: Int, before: Int, count: Int
+            ) {}
+
+            override fun afterTextChanged(s: android.text.Editable?) {
+                val oldText = s?.toString() ?: return
+                val cursor = selectionStart.coerceAtLeast(0)
+                val digitsBefore = cleanAmount(oldText.take(cursor))
+                    .count { it.isDigit() }
+
+                val formatted = formatAmount(oldText)
+                if (oldText != formatted) {
+                    setText(formatted)
+                    var newCursor = 0
+                    var count = 0
+                    while (newCursor < formatted.length &&
+                        count < digitsBefore) {
+                        if (formatted[newCursor].isDigit()) count++
+                        newCursor++
+                    }
+                    setSelection(newCursor.coerceAtMost(formatted.length))
+                }
+            }
+        })
+    }
+}
+
     private fun ask(title:String, hints:List<String>, done:(List<String>)->Unit) {
         val box=LinearLayout(this).apply { orientation=1; setPadding(18,4,18,4) }
         val inputs=hints.map { field(it).also { e -> box.addView(e) } }
