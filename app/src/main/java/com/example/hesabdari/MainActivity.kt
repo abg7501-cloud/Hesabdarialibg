@@ -619,9 +619,10 @@ while (c.moveToNext()) {
     )
     dialog.getButton(AlertDialog.BUTTON_POSITIVE)
         .setTextColor(0xFF2196F3.toInt())
-    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
         .setTextColor(0xFFE85D75.toInt())
     }
+}
 }
 
 private fun invoiceHistory() {
