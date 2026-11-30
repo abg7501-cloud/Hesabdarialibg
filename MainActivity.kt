@@ -186,6 +186,9 @@ private fun field(h: String) = EditText(this).apply {
         btn("اقساط",::installments)
         btn("سوابق فاکتورها و ابطال امن",::invoiceHistory)
         btn("گزارش‌های مالی",::reports)
+        btn("دفتر حسابداری", {
+    startActivity(Intent(this, LedgerActivity::class.java))
+})
         btn("خروجی PDF و Excel (CSV)",::exportMenu)
         btn("امنیت و رمز ورود",::securitySettings)
         btn("پشتیبان‌گیری و بازیابی",::backupInfo)
