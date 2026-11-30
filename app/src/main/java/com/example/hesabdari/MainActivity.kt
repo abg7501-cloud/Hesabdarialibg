@@ -621,8 +621,8 @@ while (c.moveToNext()) {
         .setTextColor(0xFF2196F3.toInt())
     dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
         .setTextColor(0xFFE85D75.toInt())
-    }
-}
+    {
+            {
         {
 private fun invoiceHistory() {
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
