@@ -4,8 +4,8 @@ name: Build Android APK
 on:
   workflow_dispatch:
   push:
-  branches:
-    - accounting-integration
+    branches:
+      - accounting-integration
 
 jobs:
   build:
