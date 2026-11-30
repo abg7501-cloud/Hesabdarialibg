@@ -129,10 +129,24 @@ override fun onCreate(savedInstanceState: Bundle?) {
     enforcePinIfConfigured()
 }
 
-    private fun txt(s:String,size:Int=15,bold:Boolean=false)=TextView(this).apply {
-        text=s; textSize=size.toFloat(); setTextColor(0xFF19372D.toInt()); setPadding(5,9,5,9)
-        if(bold) setTypeface(null,Typeface.BOLD)
+    
+private fun txt(
+    s: String,
+    size: Int = 15,
+    bold: Boolean = false
+) = TextView(this).apply {
+    text = s
+    textSize = size.toFloat()
+    setTextColor(0xFF19372D.toInt())
+    setPadding(6, 10, 6, 10)
+    gravity = Gravity.RIGHT
+    layoutDirection = View.LAYOUT_DIRECTION_RTL
+
+    if (bold) {
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
     }
+}
+
     
 private fun btn(s: String, f: () -> Unit) {
     val button = Button(this).apply {
