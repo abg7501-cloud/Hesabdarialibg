@@ -1,9 +1,24 @@
 <resources>
     <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
+
+        <!-- فونت -->
         <item name="android:fontFamily">sans</item>
-        <item name="android:colorAccent">#167A5B</item>
-        <item name="android:statusBarColor">#F4F7F5</item>
-        <item name="android:navigationBarColor">#F4F7F5</item>
-        <item name="android:windowLightStatusBar">true</item>
+
+        <!-- رنگ‌های اصلی برنامه -->
+        <item name="colorPrimary">#174D3C</item>
+        <item name="colorPrimaryDark">#10382D</item>
+        <item name="colorAccent">#C69B45</item>
+        <item name="android:colorAccent">#C69B45</item>
+
+        <!-- پس‌زمینه -->
+        <item name="android:windowBackground">#F4F7F5</item>
+
+        <!-- نوار بالای گوشی -->
+        <item name="android:statusBarColor">#10382D</item>
+        <item name="android:windowLightStatusBar">false</item>
+
+        <!-- نوار پایین گوشی -->
+        <item name="android:navigationBarColor">#10382D</item>
+
     </style>
 </resources>
