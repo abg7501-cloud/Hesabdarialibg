@@ -582,7 +582,7 @@ while (c.moveToNext()) {
     private fun invoiceHistory() {
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
         rows("SELECT id,kind,COALESCE(party,''),total,created FROM invoices ORDER BY id DESC") {
-            "شماره ${it.getLong(0)} | ${it.getString(1)} | ${it.getString(2)} | ${it.getLong(3)} ریال | ${it.getString(4)}"
+    "🧾 فاکتور شماره ${it.getLong(0)}\nنوع: ${it.getString(1)}\nطرف حساب: ${it.getString(2)}\nمبلغ: ${it.getLong(3)} ریال\nتاریخ: ${it.getString(4)}"
         }
         btn("ابطال فاکتور با اصلاح موجودی") {
             ask("ابطال فاکتور", listOf("شماره فاکتور")) { v ->
