@@ -150,29 +150,80 @@ override fun onCreate(savedInstanceState: Bundle?) {
         while(c.moveToNext()) body.addView(txt(render(c)))
         c.close()
     }
-    private fun home() {
-        body.removeAllViews()
-        body.addView(txt("داشبورد",20,true))
-        val d=db.readableDatabase
-        fun sum(q:String):Long=d.rawQuery(q,null).use{if(it.moveToFirst())it.getLong(0) else 0L}
-        body.addView(txt("کالا: ${sum("SELECT COUNT(*) FROM items")}   مخاطب: ${sum("SELECT COUNT(*) FROM contacts")}   فاکتور: ${sum("SELECT COUNT(*) FROM invoices")}"))
-        body.addView(txt("موجودی انبار (تعداد): ${sum("SELECT CAST(COALESCE(SUM(stock),0) AS INTEGER) FROM items")}"))
-        btn("مدیریت کالا و انبار",::items)
-        btn("مخاطبین و طرف‌حساب‌ها",::contacts)
-        btn("فاکتور خرید", { invoice("خرید") })
-        btn("فاکتور فروش", { invoice("فروش") })
-        btn("درآمد و هزینه",::cash)
-        btn("چک‌ها",::checks)
-        btn("اقساط",::installments)
-        btn("سوابق فاکتورها و ابطال امن",::invoiceHistory)
-        btn("گزارش‌های مالی",::reports)
-        btn("دفتر حسابداری") {
-    startActivity(Intent(this, LedgerActivity::class.java))
+    
+private fun home() {
+    body.removeAllViews()
+
+    val d = db.readableDatabase
+
+    fun sum(q: String): Long =
+        d.rawQuery(q, null).use {
+            if (it.moveToFirst()) it.getLong(0) else 0L
         }
-        btn("خروجی PDF و Excel (CSV)",::exportMenu)
-        btn("امنیت و رمز ورود",::securitySettings)
-        btn("پشتیبان‌گیری و بازیابی",::backupInfo)
+
+    fun card(title: String, value: String) {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 12, 16, 12)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = 18f
+                setStroke(1, 0xFFE0E9E3.toInt())
+            }
+        }
+
+        box.addView(TextView(this).apply {
+            text = title
+            textSize = 13f
+            setTextColor(0xFF63766C.toInt())
+        })
+
+        box.addView(TextView(this).apply {
+            text = value
+            textSize = 21f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(0xFF174D3C.toInt())
+            setPadding(0, 5, 0, 0)
+        })
+
+        body.addView(
+            box,
+            LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = 9
+            }
+        )
     }
+
+    body.addView(txt("داشبورد مدیریت مالی", 21, true))
+    body.addView(txt("خلاصه وضعیت کسب‌وکار شما", 13, false))
+
+    card("تعداد کالاها", sum("SELECT COUNT(*) FROM items").toString())
+    card("تعداد مخاطبین", sum("SELECT COUNT(*) FROM contacts").toString())
+    card("تعداد فاکتورها", sum("SELECT COUNT(*) FROM invoices").toString())
+    card(
+        "موجودی کل انبار",
+        sum("SELECT CAST(COALESCE(SUM(stock),0) AS INTEGER) FROM items").toString()
+    )
+
+    body.addView(txt("امکانات حسابداری", 19, true))
+
+    btn("📦 مدیریت کالا و انبار", ::items)
+    btn("👥 مخاطبین و طرف‌حساب‌ها", ::contacts)
+    btn("🧾 فاکتور خرید") { invoice("خرید") }
+    btn("🛒 فاکتور فروش") { invoice("فروش") }
+    btn("💰 درآمد و هزینه", ::cash)
+    btn("🏦 چک‌ها", ::checks)
+    btn("📅 اقساط", ::installments)
+    btn("📚 سوابق فاکتورها و ابطال امن", ::invoiceHistory)
+    btn("📊 گزارش‌های مالی", ::reports)
+    btn("📖 دفتر حسابداری") {
+        startActivity(Intent(this, LedgerActivity::class.java))
+    }
+    btn("📄 خروجی PDF و Excel", ::exportMenu)
+    btn("🔐 امنیت و رمز ورود", ::securitySettings)
+    btn("💾 پشتیبان‌گیری و بازیابی", ::backupInfo)
+}
+
     private fun items() {
         body.removeAllViews(); body.addView(txt("کالاها و موجودی",20,true))
         btn("افزودن کالا"){ask("کالای جدید",listOf("نام کالا","کد کالا","قیمت خرید به ریال","قیمت فروش به ریال","موجودی اولیه","واحد")){v->
