@@ -130,6 +130,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
 }
 
     
+
 private fun txt(
     s: String,
     size: Int = 15,
@@ -137,13 +138,30 @@ private fun txt(
 ) = TextView(this).apply {
     text = s
     textSize = size.toFloat()
-    setTextColor(0xFF19372D.toInt())
-    setPadding(6, 10, 6, 10)
-    gravity = Gravity.RIGHT
+    gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
     layoutDirection = View.LAYOUT_DIRECTION_RTL
+    setPadding(16, 14, 16, 14)
+    setLineSpacing(3f, 1f)
 
     if (bold) {
+        setTextColor(0xFFFFFFFF.toInt())
         setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(
+                0xFF2196F3.toInt(),
+                0xFF3949AB.toInt()
+            )
+        ).apply {
+            cornerRadius = 17f
+        }
+    } else {
+        setTextColor(0xFF263B32.toInt())
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFFFFFFF.toInt())
+            cornerRadius = 15f
+            setStroke(1, 0xFFE0EAE4.toInt())
+        }
     }
 }
 
