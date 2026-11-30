@@ -643,7 +643,7 @@ while (c.moveToNext()) {
         val c=db.readableDatabase.rawQuery("SELECT id,kind,party,number,amount,due,status FROM checks ORDER BY due,id",null)
         while(c.moveToNext()) {
             val id=c.getLong(0); val status=c.getString(6)
-            body.addView(txt("#${id} | ${c.getString(1)} | ${c.getString(2)} | چک ${c.getString(3)} | ${c.getLong(4)} ریال | سررسید ${c.getString(5)} | وضعیت: $status"))
+            body.addView(txt("🧾 چک شماره $id | ${c.getString(3)}\n${c.getString(1)} | ${c.getString(2)}\nمبلغ: ${c.getLong(4)} ریال\nسررسید: ${c.getString(5)} | وضعیت: $status", 15, true))
             btn("تغییر وضعیت چک #$id") {
                 val states=arrayOf("در انتظار","وصول‌شده","پرداخت‌شده","برگشتی","لغوشده")
                 AlertDialog.Builder(this).setTitle("وضعیت چک").setItems(states){_,which->
