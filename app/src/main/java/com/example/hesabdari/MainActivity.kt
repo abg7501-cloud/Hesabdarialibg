@@ -62,17 +62,73 @@ class MainActivity : Activity() {
     private lateinit var body: LinearLayout
     private lateinit var contactResults: LinearLayout
     private val green = 0xFF176B50.toInt()
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        db = Db(this)
-        window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
-        val root = LinearLayout(this).apply { orientation=1; setPadding(16,20,16,12); setBackgroundColor(0xFFF4F7F5.toInt()) }
-        root.addView(txt("حسابداری حرفه‌ای من",25,true))
-        root.addView(txt("نسخه آفلاین • واحد پول: ریال",13,false))
-        body = LinearLayout(this).apply { orientation=1 }
-        root.addView(ScrollView(this).apply { addView(body) }, LinearLayout.LayoutParams(-1,0,1f))
-        setContentView(root); home(); enforcePinIfConfigured()
+    
+override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    db = Db(this)
+
+    window.decorView.layoutDirection = View.LAYOUT_DIRECTION_RTL
+    window.statusBarColor = 0xFF10382D.toInt()
+    window.navigationBarColor = 0xFF10382D.toInt()
+
+    val root = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(16, 16, 16, 12)
+        setBackgroundColor(0xFFF3F6F4.toInt())
     }
+
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(18, 18, 18, 18)
+        setBackground(
+            android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF174D3C.toInt())
+                cornerRadius = 22f
+            }
+        )
+    }
+
+    header.addView(TextView(this).apply {
+        text = "حسابداری حرفه‌ای من"
+        textSize = 23f
+        setTextColor(0xFFFFFFFF.toInt())
+        setTypeface(null, Typeface.BOLD)
+        gravity = Gravity.RIGHT
+    })
+
+    header.addView(TextView(this).apply {
+        text = "مدیریت هوشمند امور مالی و حسابداری"
+        textSize = 13f
+        setTextColor(0xFFE0EDE7.toInt())
+        gravity = Gravity.RIGHT
+        setPadding(0, 8, 0, 0)
+    })
+
+    root.addView(
+        header,
+        LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = 14
+        }
+    )
+
+    body = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(2, 4, 2, 16)
+    }
+
+    root.addView(
+        ScrollView(this).apply {
+            isFillViewport = true
+            addView(body)
+        },
+        LinearLayout.LayoutParams(-1, 0, 1f)
+    )
+
+    setContentView(root)
+    home()
+    enforcePinIfConfigured()
+}
+
     private fun txt(s:String,size:Int=15,bold:Boolean=false)=TextView(this).apply {
         text=s; textSize=size.toFloat(); setTextColor(0xFF19372D.toInt()); setPadding(5,9,5,9)
         if(bold) setTypeface(null,Typeface.BOLD)
