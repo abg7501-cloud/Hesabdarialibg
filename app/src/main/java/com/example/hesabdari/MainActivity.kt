@@ -133,9 +133,36 @@ override fun onCreate(savedInstanceState: Bundle?) {
         text=s; textSize=size.toFloat(); setTextColor(0xFF19372D.toInt()); setPadding(5,9,5,9)
         if(bold) setTypeface(null,Typeface.BOLD)
     }
-    private fun btn(s:String, f:()->Unit) {
-        body.addView(Button(this).apply { text=s; isAllCaps=false; textSize=14f; setOnClickListener{f()} },
-            LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=5 })
+    
+private fun btn(s: String, f: () -> Unit) {
+    val button = Button(this).apply {
+        text = s
+        isAllCaps = false
+        textSize = 14f
+        setTextColor(0xFF174D3C.toInt())
+        typeface = Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setPadding(12, 13, 12, 13)
+        minHeight = 54
+
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFFFFFFF.toInt())
+            cornerRadius = 16f
+            setStroke(2, 0xFFE0E9E3.toInt())
+        }
+
+        elevation = 2f
+        setOnClickListener { f() }
+    }
+
+    body.addView(
+        button,
+        LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = 9
+        }
+    )
+}
+
     }
     private fun field(h:String)=EditText(this).apply { hint=h; textSize=16f }
     private fun ask(title:String, hints:List<String>, done:(List<String>)->Unit) {
