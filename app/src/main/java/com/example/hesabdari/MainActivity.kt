@@ -746,8 +746,10 @@ while (c.moveToNext()) {
         val cogs=total("SELECT COALESCE(SUM(cogs_total),0) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.kind='فروش'")
         val gross=sell-cogs
         val net=gross+inc-exp
-        body.addView(txt("درآمدهای متفرقه: $inc ریال")); body.addView(txt("هزینه‌های متفرقه: $exp ریال"))
-        body.addView(txt("مجموع خرید کالا: $buy ریال")); body.addView(txt("مجموع فروش کالا: $sell ریال"))
+        body.addView(txt("💰 درآمدهای متفرقه: $inc ریال", 16, true))
+body.addView(txt("💸 هزینه‌های متفرقه: $exp ریال", 16, true))
+body.addView(txt("🛒 مجموع خرید کالا: $buy ریال", 16, true))
+body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
         body.addView(txt("بهای تمام‌شده کالای فروش‌رفته (میانگین موزون): $cogs ریال"))
         body.addView(txt("سود ناخالص فروش کالا: $gross ریال",18,true))
         body.addView(txt("نتیجه عملیاتی ساده (سود ناخالص + درآمد متفرقه - هزینه متفرقه): $net ریال",18,true))
