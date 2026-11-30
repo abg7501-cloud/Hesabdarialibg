@@ -328,7 +328,42 @@ private fun home() {
         db.readableDatabase.rawQuery("SELECT id,name FROM items ORDER BY name",null).use{c->while(c.moveToNext())itemRows.add(Pair(c.getLong(0),c.getString(1)))}
         for ((id,name) in itemRows) {
             val details=db.readableDatabase.rawQuery("SELECT code,buy,sell,stock,unit,avg_cost FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())"کد $id | $name | موجودی ${c.getDouble(3)} ${c.getString(4)} | خرید ${c.getLong(1)} | فروش ${c.getLong(2)} | میانگین بهای تمام‌شده ${c.getDouble(5).toLong()} ریال" else name}
-            body.addView(txt(details))
+            
+val itemCard = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(16, 14, 16, 14)
+    background = android.graphics.drawable.GradientDrawable().apply {
+        setColor(0xFFFFFFFF.toInt())
+        cornerRadius = 20f
+        setStroke(2, 0xFFDCE9E1.toInt())
+    }
+    elevation = 3f
+}
+
+itemCard.addView(TextView(this).apply {
+    text = "📦 $name"
+    textSize = 17f
+    setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+    setTextColor(0xFF174D3C.toInt())
+    gravity = Gravity.RIGHT
+})
+
+itemCard.addView(TextView(this).apply {
+    text = details
+    textSize = 13f
+    setTextColor(0xFF52665B.toInt())
+    gravity = Gravity.RIGHT
+    setPadding(0, 10, 0, 4)
+    layoutDirection = View.LAYOUT_DIRECTION_RTL
+})
+
+body.addView(
+    itemCard,
+    LinearLayout.LayoutParams(-1, -2).apply {
+        bottomMargin = 10
+    }
+)
+
             btn("ویرایش / حذف کالا: $name") {
                 AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("ویرایش اطلاعات", "حذف کالا")){_,choice->
                     if(choice==0) {
