@@ -488,9 +488,20 @@ private fun home() {
                     }
                     enterLine(0)
                 }
-                .setNegativeButton("انصراف",null).show()
+                .setNegativeButton("انصراف", null)
+.show()
+.also { dialog ->
+    dialog.window?.setBackgroundDrawable(
+        android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFF3F7F5.toInt())
+            cornerRadius = 22f
         }
-    }
+    )
+    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+        .setTextColor(0xFF2196F3.toInt())
+    dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+        .setTextColor(0xFFE85D75.toInt())
+}
     private fun invoiceHistory() {
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
         rows("SELECT id,kind,COALESCE(party,''),total,created FROM invoices ORDER BY id DESC") {
