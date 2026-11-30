@@ -206,14 +206,13 @@ private fun btn(s: String, f: () -> Unit) {
 }
 
 
-    private fun field(h:String)=EditText(this).apply { hint=h; textSize=16f }
+    ditText(this).apply { hint=h; textSize=16f }
     private fun ask(title:String, hints:List<String>, done:(List<String>)->Unit) {
         val box=LinearLayout(this).apply { orientation=1; setPadding(18,4,18,4) }
         val inputs=hints.map { field(it).also { e -> box.addView(e) } }
         AlertDialog.Builder(this).setTitle(title).setView(box)
             .setPositiveButton("ذخیره"){_,_->done(inputs.map{it.text.toString().trim()})}
-            .setNegativeButton("انصراف",null).show()
-    }
+            .
     private fun rows(sql:String, render:(Cursor)->String) {
         val c=db.readableDatabase.rawQuery(sql,null)
         while(c.moveToNext()) body.addView(txt(render(c)))
