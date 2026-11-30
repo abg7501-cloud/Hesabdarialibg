@@ -421,8 +421,50 @@ body.addView(
     private fun showContactResults(term:String) {
         contactResults.removeAllViews()
         val c=db.readableDatabase.rawQuery("SELECT id,name,phone,kind FROM contacts WHERE name LIKE ? ORDER BY name",arrayOf("%$term%"))
-        while(c.moveToNext()) contactResults.addView(txt("${c.getInt(0)} | ${c.getString(1)} | ${c.getString(2)?: ""} | ${c.getString(3)?: ""}"))
-        c.close()
+        
+while (c.moveToNext()) {
+    val contactCard = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(16, 14, 16, 14)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFFFFFFF.toInt())
+            cornerRadius = 19f
+            setStroke(2, 0xFFE0EAE4.toInt())
+        }
+        elevation = 3f
+    }
+
+    contactCard.addView(TextView(this).apply {
+        text = "👤 ${c.getString(1)}"
+        textSize = 17f
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        setTextColor(0xFF174D3C.toInt())
+        gravity = Gravity.RIGHT
+    })
+
+    contactCard.addView(TextView(this).apply {
+        text = "شماره تماس: ${c.getString(2) ?: "ثبت نشده"}"
+        textSize = 14f
+        setTextColor(0xFF52665B.toInt())
+        gravity = Gravity.RIGHT
+        setPadding(0, 8, 0, 4)
+    })
+
+    contactCard.addView(TextView(this).apply {
+        text = "نوع مخاطب: ${c.getString(3) ?: "نامشخص"}  |  کد: ${c.getLong(0)}"
+        textSize = 13f
+        setTextColor(0xFF607D8B.toInt())
+        gravity = Gravity.RIGHT
+    })
+
+    contactResults.addView(
+        contactCard,
+        LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = 10
+        }
+    )
+}
+
         if (contactResults.childCount == 0) contactResults.addView(txt("موردی پیدا نشد"))
     }
     private data class InvoiceLine(val itemId:Long, val name:String, val qty:Double, val price:Long) {
