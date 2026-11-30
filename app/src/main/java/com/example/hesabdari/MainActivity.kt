@@ -224,13 +224,56 @@ private fun btn(s: String, f: () -> Unit) {
 }
 
 
-    ditText(this).apply { hint=h; textSize=16f }
-    private fun ask(title:String, hints:List<String>, done:(List<String>)->Unit) {
-        val box=LinearLayout(this).apply { orientation=1; setPadding(18,4,18,4) }
-        val inputs=hints.map { field(it).also { e -> box.addView(e) } }
-        AlertDialog.Builder(this).setTitle(title).setView(box)
-            .setPositiveButton("ذخیره"){_,_->done(inputs.map{it.text.toString().trim()})}
-            .
+    private fun field(h: String) = EditText(this).apply {
+    hint = h
+    textSize = 15f
+    setTextColor(0xFF19372D.toInt())
+    setHintTextColor(0xFF82938A.toInt())
+    setPadding(16, 13, 16, 13)
+    minHeight = 54
+    gravity = Gravity.RIGHT
+    layoutDirection = View.LAYOUT_DIRECTION_RTL
+    background = android.graphics.drawable.GradientDrawable().apply {
+        setColor(0xFFFFFFFF.toInt())
+        cornerRadius = 14f
+        setStroke(2, 0xFFDCE9E1.toInt())
+    }
+}
+
+private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit) {
+    val box = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(18, 12, 18, 12)
+        setBackgroundColor(0xFFF3F7F5.toInt())
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+    }
+
+    val inputs = hints.map { hint ->
+        field(hint).also { edit ->
+            box.addView(edit, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = 12
+            })
+        }
+    }
+
+    val dialog = AlertDialog.Builder(this)
+        .setTitle(title)
+        .setView(box)
+        .setPositiveButton("ذخیره") { _, _ ->
+            done(inputs.map { it.text.toString().trim() })
+        }
+        .setNegativeButton("انصراف", null)
+        .create()
+
+    dialog.setOnShowListener {
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            .setTextColor(0xFF2196F3.toInt())
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
+            .setTextColor(0xFFE85D75.toInt())
+    }
+
+    dialog.show()
+}
     private fun rows(sql:String, render:(Cursor)->String) {
         val c=db.readableDatabase.rawQuery(sql,null)
         while(c.moveToNext()) body.addView(txt(render(c)))
