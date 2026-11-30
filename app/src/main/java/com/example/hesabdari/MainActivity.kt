@@ -622,7 +622,7 @@ while (c.moveToNext()) {
     dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
         .setTextColor(0xFFE85D75.toInt())
     {
-    private fun invoiceHistory() {
+    private fun invoiceHistory() 
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
         rows("SELECT id,kind,COALESCE(party,''),total,created FROM invoices ORDER BY id DESC") {
     "🧾 فاکتور شماره ${it.getLong(0)}\nنوع: ${it.getString(1)}\nطرف حساب: ${it.getString(2)}\nمبلغ: ${it.getLong(3)} ریال\nتاریخ: ${it.getString(4)}"
