@@ -177,7 +177,6 @@ private fun btn(s: String, f: () -> Unit) {
     )
 }
 
-    }
     private fun field(h:String)=EditText(this).apply { hint=h; textSize=16f }
     private fun ask(title:String, hints:List<String>, done:(List<String>)->Unit) {
         val box=LinearLayout(this).apply { orientation=1; setPadding(18,4,18,4) }
