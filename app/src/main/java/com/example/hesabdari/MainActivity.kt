@@ -148,34 +148,63 @@ private fun txt(
 }
 
     
+
 private fun btn(s: String, f: () -> Unit) {
+    val colors = when {
+        s.contains("حذف") || s.contains("ابطال") ->
+            intArrayOf(0xFFE85D75.toInt(), 0xFFC93652.toInt())
+
+        s.contains("فروش") ->
+            intArrayOf(0xFF2196F3.toInt(), 0xFF1769AA.toInt())
+
+        s.contains("خرید") ->
+            intArrayOf(0xFFFFA726.toInt(), 0xFFEF6C00.toInt())
+
+        s.contains("کالا") || s.contains("انبار") ->
+            intArrayOf(0xFF26A69A.toInt(), 0xFF008577.toInt())
+
+        s.contains("مخاطب") || s.contains("طرف") ->
+            intArrayOf(0xFF9575CD.toInt(), 0xFF6746A5.toInt())
+
+        s.contains("گزارش") || s.contains("دفتر") ->
+            intArrayOf(0xFF5C6BC0.toInt(), 0xFF3949AB.toInt())
+
+        s.contains("ذخیره") || s.contains("افزودن") ->
+            intArrayOf(0xFF66BB6A.toInt(), 0xFF388E3C.toInt())
+
+        else ->
+            intArrayOf(0xFF42A5F5.toInt(), 0xFF1976D2.toInt())
+    }
+
     val button = Button(this).apply {
         text = s
         isAllCaps = false
         textSize = 14f
-        setTextColor(0xFF174D3C.toInt())
+        setTextColor(0xFFFFFFFF.toInt())
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setPadding(12, 13, 12, 13)
-        minHeight = 54
+        minHeight = 58
 
-        background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(0xFFFFFFFF.toInt())
-            cornerRadius = 16f
-            setStroke(2, 0xFFE0E9E3.toInt())
+        background = android.graphics.drawable.GradientDrawable(
+            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
+            colors
+        ).apply {
+            cornerRadius = 19f
         }
 
-        elevation = 2f
+        elevation = 5f
         setOnClickListener { f() }
     }
 
     body.addView(
         button,
         LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = 9
+            bottomMargin = 11
         }
     )
 }
+
 
     private fun field(h:String)=EditText(this).apply { hint=h; textSize=16f }
     private fun ask(title:String, hints:List<String>, done:(List<String>)->Unit) {
