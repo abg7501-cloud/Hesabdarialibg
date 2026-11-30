@@ -773,7 +773,22 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
             val payments=amount("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه' AND party=?")
             val receivable=sales-receipts
             val payable=purchases-payments
-            body.addView(txt("$name | مانده طلب (مثبت=طلب، منفی=بستانکاری): $receivable ریال | مانده بدهی (مثبت=بدهی، منفی=پیش‌پرداخت): $payable ریال"))
+            val balanceCard = LinearLayout(this).apply {
+    orientation = LinearLayout.VERTICAL
+    setPadding(16, 14, 16, 14)
+    background = android.graphics.drawable.GradientDrawable().apply {
+        setColor(0xFFFFFFFF.toInt())
+        cornerRadius = 19f
+        setStroke(2, 0xFFDCE9E1.toInt())
+    }
+    elevation = 3f
+}
+balanceCard.addView(txt("👤 $name", 17, true))
+balanceCard.addView(txt("💰 مانده طلب: $receivable ریال"))
+balanceCard.addView(txt("💳 مانده بدهی: $payable ریال"))
+body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
+    bottomMargin = 10
+})
         }
         body.addView(txt("این خلاصه بر اساس نام یکسان واردشده در فاکتور و دریافت/پرداخت است؛ چک‌ها و اقساط در آن منظور نشده‌اند."))
         btn("بازگشت به گزارش",::reports)
