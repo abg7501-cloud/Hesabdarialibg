@@ -663,7 +663,7 @@ while (c.moveToNext()) {
         val c=db.readableDatabase.rawQuery("SELECT id,title,amount,due,paid_amount,status FROM installments ORDER BY due,id",null)
         while(c.moveToNext()) {
             val id=c.getLong(0); val title=c.getString(1); val amount=c.getLong(2); val paid=c.getLong(4); val remaining=(amount-paid).coerceAtLeast(0)
-            body.addView(txt("#${id} | $title | کل: $amount ریال | پرداخت: $paid | مانده: $remaining | سررسید ${c.getString(3)} | ${c.getString(5)}"))
+            body.addView(txt("📅 قسط شماره $id | $title\nکل مبلغ: $amount ریال\nپرداخت‌شده: $paid ریال\nمانده: $remaining ریال\nسررسید: ${c.getString(3)} | وضعیت: ${c.getString(5)}", 15, true))
             if(remaining>0) btn("ثبت پرداخت برای قسط #$id") { ask("پرداخت قسط",listOf("مبلغ پرداختی (مانده $remaining ریال)")){v->
                 val pay=v[0].toLongOrNull()
                 if(pay==null || pay<=0 || pay>remaining){toast("مبلغ باید مثبت و حداکثر برابر مانده باشد");return@ask}
