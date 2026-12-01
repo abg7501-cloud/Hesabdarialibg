@@ -8,7 +8,7 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.example.hesabdari"
+        applicationId = "com.example.hesabdari.newversion"
         minSdk = 23
         targetSdk = 28
         versionCode = 5
