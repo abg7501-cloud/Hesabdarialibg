@@ -109,7 +109,6 @@ private var pendingVoiceField: EditText? = null
     
     body.addView(txt("داشبورد",20,true))
     btn("🎤 دستیار صوتی - صحبت کنید", { startVoiceInput() })
-    val d=db.readableDatabase
         body.addView(txt("داشبورد",20,true))
         val d=db.readableDatabase
         fun sum(q:String):Long=d.rawQuery(q,null).use{if(it.moveToFirst())it.getLong(0) else 0L}
