@@ -59,6 +59,8 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 3) {
 }
 
 class MainActivity : Activity() {
+        private val VOICE_REQUEST = 4105
+    private var pendingVoiceField: EditText? = null
     private lateinit var db: Db
     private lateinit var body: LinearLayout
     private lateinit var contactResults: LinearLayout
