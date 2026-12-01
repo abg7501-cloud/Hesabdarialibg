@@ -84,7 +84,14 @@ private var pendingVoiceField: EditText? = null
         body.addView(Button(this).apply { text=s; isAllCaps=false; textSize=14f; setOnClickListener{f()} },
             LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=5 })
     }
-    private fun field(h:String)=EditText(this).apply { hint=h; textSize=16f }
+    private fun field(h:String)=EditText(this).apply {
+    hint=h
+    textSize=16f
+    setOnLongClickListener {
+        startVoiceInput(this)
+        true
+    }
+    }
     private fun ask(title:String, hints:List<String>, done:(List<String>)->Unit) {
         val box=LinearLayout(this).apply { orientation=1; setPadding(18,4,18,4) }
         val inputs=hints.map { field(it).also { e -> box.addView(e) } }
