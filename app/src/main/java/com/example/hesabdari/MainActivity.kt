@@ -601,7 +601,7 @@ private var pendingVoiceField: EditText? = null
             target.setText(spokenText)
             pendingVoiceField = null
         } else {
-            toast("گفتار شما: $spokenText")
+            runVoiceCommand(spokenText)
         }
     }
     return
