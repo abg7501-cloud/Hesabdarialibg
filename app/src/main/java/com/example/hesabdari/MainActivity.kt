@@ -1079,7 +1079,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             command.contains("بازگشت") ->
                 home()
             else -> toast("فرمان شناخته نشد: $raw")
-        }
+            
             }
         }
 }
