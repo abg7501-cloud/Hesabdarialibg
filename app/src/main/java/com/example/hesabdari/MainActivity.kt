@@ -5,6 +5,7 @@ import android.os.Bundle
 import android.database.sqlite.*
 import android.database.Cursor
 import android.content.Intent
+import android.speech.RecognizerIntent
 import android.net.Uri
 import java.io.File
 import java.io.FileInputStream
