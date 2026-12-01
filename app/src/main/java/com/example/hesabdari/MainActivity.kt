@@ -691,4 +691,52 @@ private fun startVoiceInput(target: EditText? = null) {
         toast("تشخیص صدا در این دستگاه در دسترس نیست")
     }
 }
+private fun runVoiceCommand(raw: String) {
+    val command = raw.replace("‌", " ").trim()
+
+    when {
+        command.contains("فاکتور") && command.contains("فروش") ->
+            invoice("فروش")
+
+        command.contains("فاکتور") && command.contains("خرید") ->
+            invoice("خرید")
+
+        command.contains("کالا") || command.contains("انبار") ->
+            items()
+
+        command.contains("مشتری") || command.contains("مخاطب") ||
+        command.contains("طرف حساب") ->
+            contacts()
+
+        command.contains("درآمد") || command.contains("هزینه") ||
+        command.contains("دریافت") || command.contains("پرداخت") ->
+            cash()
+
+        command.contains("چک") ->
+            checks()
+
+        command.contains("قسط") || command.contains("اقساط") ->
+            installments()
+
+        command.contains("گزارش") ->
+            reports()
+
+        command.contains("سوابق") || command.contains("تاریخچه") ->
+            invoiceHistory()
+
+        command.contains("دفتر") -> {
+            startActivity(Intent(this, LedgerActivity::class.java))
+        }
+
+        command.contains("پشتیبان") || command.contains("بکاپ") ->
+            backupInfo()
+
+        command.contains("خانه") || command.contains("صفحه اصلی") ||
+        command.contains("بازگشت") ->
+            home()
+
+        else ->
+            toast("فرمان شناخته نشد: $raw")
+    }
+}
 }
