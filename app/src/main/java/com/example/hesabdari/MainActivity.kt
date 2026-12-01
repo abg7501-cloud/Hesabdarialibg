@@ -338,6 +338,7 @@ private fun home() {
     )
 
     body.addView(txt("امکانات حسابداری", 19, true))
+    btn("🎤 دستیار صوتی - صحبت کنید", { startVoiceInput() })
 
     btn("📦 مدیریت کالا و انبار", ::items)
     btn("👥 مخاطبین و طرف‌حساب‌ها", ::contacts)
