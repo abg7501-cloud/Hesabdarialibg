@@ -1046,6 +1046,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             pendingVoiceField = null
             toast("تشخیص صدا در این دستگاه در دسترس نیست")
         }
+        }
             private fun runVoiceCommand(raw: String) {
         val command = raw.replace("‌", " ").trim()
 
