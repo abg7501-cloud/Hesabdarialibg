@@ -1002,4 +1002,24 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
     }
 
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+        private fun startVoiceInput(target: EditText? = null) {
+        pendingVoiceField = target
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "صحبت کنید")
+        }
+
+        try {
+            startActivityForResult(intent, VOICE_REQUEST)
+        } catch (e: Exception) {
+            pendingVoiceField = null
+            toast("تشخیص صدا در این دستگاه در دسترس نیست")
+        }
+        }
 }
