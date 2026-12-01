@@ -1000,7 +1000,34 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         }
         home()
     }
+        override fun onActivityResult(
+        requestCode: Int,
+        resultCode: Int,
+        data: Intent?
+    ) {
+        super.onActivityResult(requestCode, resultCode, data)
 
+        if (requestCode == VOICE_REQUEST) {
+            val spokenText = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(
+                    RecognizerIntent.EXTRA_RESULTS
+                )?.firstOrNull()
+            } else null
+
+            if (!spokenText.isNullOrBlank()) {
+                val target = pendingVoiceField
+                if (target != null) {
+                    target.setText(spokenText)
+                    pendingVoiceField = null
+                } else {
+                    runVoiceCommand(spokenText)
+                }
+            } else {
+                pendingVoiceField = null
+                toast("گفتار دریافت نشد؛ دوباره تلاش کنید")
+            }
+        }
+        }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
         private fun startVoiceInput(target: EditText? = null) {
         pendingVoiceField = target
