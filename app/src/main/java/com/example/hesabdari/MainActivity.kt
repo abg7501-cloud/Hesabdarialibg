@@ -1,6 +1,7 @@
 package com.example.hesabdari
 
 import android.app.*
+import android.speech.RecognizerIntent
 import android.os.Bundle
 import android.database.sqlite.*
 import android.database.Cursor
