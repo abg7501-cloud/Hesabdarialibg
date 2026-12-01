@@ -732,8 +732,8 @@ private fun runVoiceCommand(raw: String) {
         command.contains("سوابق") || command.contains("تاریخچه") ->
             invoiceHistory()
 
-        command.contains("دفتر") -> {
-            startActivity(Intent(this, LedgerActivity::class.java))
+        command.contains("دفتر") ->
+    toast("بخش دفتر حساب در حال آماده‌سازی است")
         }
 
         command.contains("پشتیبان") || command.contains("بکاپ") ->
