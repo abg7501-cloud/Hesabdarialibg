@@ -938,6 +938,27 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
     @Deprecated("Use Activity Result APIs in a future update")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+                if (requestCode == VOICE_REQUEST) {
+            val spokenText = if (resultCode == RESULT_OK) {
+                data?.getStringArrayListExtra(
+                    RecognizerIntent.EXTRA_RESULTS
+                )?.firstOrNull()
+            } else null
+
+            if (!spokenText.isNullOrBlank()) {
+                val target = pendingVoiceField
+                if (target != null) {
+                    target.setText(spokenText)
+                    pendingVoiceField = null
+                } else {
+                    runVoiceCommand(spokenText)
+                }
+            } else {
+                pendingVoiceField = null
+                toast("گفتار دریافت نشد؛ دوباره تلاش کنید")
+            }
+            return
+                }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
