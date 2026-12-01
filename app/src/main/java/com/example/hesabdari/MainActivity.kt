@@ -586,6 +586,22 @@ private var pendingVoiceField: EditText? = null
     @Deprecated("Use Activity Result APIs in a future update")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == VOICE_REQUEST) {
+    val spokenText = data
+        ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+        ?.firstOrNull()
+
+    if (!spokenText.isNullOrBlank()) {
+        val target = pendingVoiceField
+        if (target != null) {
+            target.setText(spokenText)
+            pendingVoiceField = null
+        } else {
+            toast("گفتار شما: $spokenText")
+        }
+    }
+    return
+        }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
