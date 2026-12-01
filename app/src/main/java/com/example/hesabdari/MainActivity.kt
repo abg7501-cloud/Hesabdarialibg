@@ -229,6 +229,10 @@ private fun btn(s: String, f: () -> Unit) {
 
     private fun field(h: String) = EditText(this).apply {
     hint = h
+        setOnLongClickListener {
+    startVoiceInput(this)
+    true
+        }
     textSize = 15f
     setTextColor(0xFF19372D.toInt())
     setHintTextColor(0xFF82938A.toInt())
