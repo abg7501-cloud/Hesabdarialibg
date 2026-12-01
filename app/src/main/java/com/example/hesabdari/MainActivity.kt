@@ -726,15 +726,14 @@ private fun runVoiceCommand(raw: String) {
         command.contains("قسط") || command.contains("اقساط") ->
             installments()
 
-        command.contains("گزارش") ->
+                command.contains("گزارش") ->
             reports()
 
         command.contains("سوابق") || command.contains("تاریخچه") ->
             invoiceHistory()
 
         command.contains("دفتر") ->
-    toast("بخش دفتر حساب در حال آماده‌سازی است")
-        }
+            toast("بخش دفتر حساب در حال آماده‌سازی است")
 
         command.contains("پشتیبان") || command.contains("بکاپ") ->
             backupInfo()
@@ -746,5 +745,4 @@ private fun runVoiceCommand(raw: String) {
         else ->
             toast("فرمان شناخته نشد: $raw")
     }
-}
 }
