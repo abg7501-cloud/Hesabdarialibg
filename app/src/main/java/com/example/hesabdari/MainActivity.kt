@@ -695,7 +695,12 @@ body.addView(
                             val box=LinearLayout(this).apply{orientation=1;setPadding(18,4,18,4)}
                             val labels=listOf("نام","کد","قیمت خرید (ریال)","قیمت فروش (ریال)","موجودی","واحد")
                             val fields=labels.mapIndexed{i,label->field(label).also{it.setText(current[i]);box.addView(it,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=8})}}
-                            AlertDialog.Builder(this).setTitle("ویرایش کالا").setView(box).setPositiveButton("ذخیره"){_,_->
+                            // Keep all six fields reachable on smaller screens and when the keyboard is open.
+                            val editScroll=ScrollView(this).apply {
+                                isFillViewport=true
+                                addView(box)
+                            }
+                            AlertDialog.Builder(this).setTitle("ویرایش کالا").setView(editScroll).setPositiveButton("ذخیره"){_,_->
                                 val v=fields.map{it.text.toString().trim()}
                                 val b=parseLongField(v[2]); val sell=parseLongField(v[3])
                                 val stock=parseDoubleField(v[4])
