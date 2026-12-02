@@ -279,10 +279,31 @@ private fun btn(s: String, f: () -> Unit) {
 
     private fun field(h: String) = EditText(this).apply {
     hint = h
-        setOnLongClickListener {
-    startVoiceInput(this)
-    true
+
+    val mic = MicDrawable()
+    setCompoundDrawablesWithIntrinsicBounds(
+        null, null, mic, null
+    )
+    compoundDrawablePadding = 10
+
+    setOnTouchListener { _, event ->
+        if (
+            event.action == MotionEvent.ACTION_UP &&
+            event.x >= width - paddingRight -
+            mic.intrinsicWidth - compoundDrawablePadding
+        ) {
+            startVoiceInput(this)
+            true
+        } else {
+            false
         }
+    }
+
+    setOnLongClickListener {
+        startVoiceInput(this)
+        true
+    }
+
     textSize = 15f
     setTextColor(0xFF19372D.toInt())
     setHintTextColor(0xFF82938A.toInt())
@@ -290,12 +311,13 @@ private fun btn(s: String, f: () -> Unit) {
     minHeight = 54
     gravity = Gravity.RIGHT
     layoutDirection = View.LAYOUT_DIRECTION_RTL
+
     background = android.graphics.drawable.GradientDrawable().apply {
         setColor(0xFFFFFFFF.toInt())
         cornerRadius = 14f
         setStroke(2, 0xFFDCE9E1.toInt())
     }
-}
+    }
 
 private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit) {
     val box = LinearLayout(this).apply {
