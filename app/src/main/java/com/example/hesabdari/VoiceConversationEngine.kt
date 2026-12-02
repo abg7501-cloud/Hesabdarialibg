@@ -75,6 +75,8 @@ class VoiceConversationEngine {
     var bankDraft: BankDraft? = null
         private set
 
+    fun cancelActiveWorkflow() { draft = null; itemDraft = null; bankDraft = null }
+
     fun normalize(input: String): String {
         val mapped = buildString(input.length) {
             input.forEach { ch -> append(when (ch) {
@@ -98,10 +100,13 @@ class VoiceConversationEngine {
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("برداشت بانکی") || t.contains("ثبت برداشت"))) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("انتقال وجه") || t.contains("انتقال بانکی"))) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید"))) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
-        val cancelPhrases = listOf("لغو", "انصراف", "بی خیال", "لغو ثبت", "متوقف شو و برگرد", "متوقف شو", "متوقف کن")
-        if (cancelPhrases.any { t == it || t.contains(it) }) {
-            if (draft != null || itemDraft != null || bankDraft != null || t.contains("برگرد")) {
-                draft = null; itemDraft = null; bankDraft = null
+        if (listOf("لغو", "انصراف", "بی خیال", "لغو ثبت", "متوقف شو و برگرد").any { t == it || t.contains(it) }) {
+            cancelActiveWorkflow()
+            return Command.Cancel
+        }
+        if (listOf("متوقف شو", "متوقف کن").any { t == it || t.contains(it) }) {
+            if (draft != null || itemDraft != null || bankDraft != null) {
+                cancelActiveWorkflow()
                 return Command.Cancel
             }
             return Command.StopSpeaking
