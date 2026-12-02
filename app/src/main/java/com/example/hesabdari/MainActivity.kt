@@ -206,7 +206,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
     offlineTts = OfflinePersianTts(applicationContext) { message -> toast(message) }
     home()
     enforcePinIfConfigured()
-    offlineTts.speak("سلام. دستیار حسابداری آماده است. برای شروع، دکمهٔ میکروفون را لمس کنید.")
+    // Keep startup silent: initialize and use Persian TTS only after an explicit voice action.
 }
 
     
