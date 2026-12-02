@@ -762,6 +762,79 @@ while (c.moveToNext()) {
 }
 
     /** Persists a single-item voice invoice after explicit confirmation. */
+    private fun showVoiceBankConfirmation() {
+        val d = voiceEngine.bankDraft ?: return
+        assistantReply(voiceEngine.bankPreview(d))
+    }
+
+    private fun saveVoiceBankDraft(draft: VoiceConversationEngine.BankDraft) {
+        val database = db.writableDatabase
+        try {
+            when (draft.action) {
+                VoiceConversationEngine.BankAction.ACCOUNT -> {
+                    val bank = draft.bankName?.trim().orEmpty()
+                    val title = draft.accountTitle?.trim().orEmpty()
+                    val opening = draft.openingBalance
+                    if (bank.isBlank() || title.isBlank() || opening == null || opening < 0L) {
+                        assistantReply("اطلاعات حساب بانکی کامل نیست؛ ثبت انجام نشد.")
+                        return
+                    }
+                    val duplicate = database.rawQuery("SELECT 1 FROM bank_accounts WHERE lower(trim(title))=lower(trim(?)) LIMIT 1", arrayOf(title)).use { it.moveToFirst() }
+                    if (duplicate) { assistantReply("عنوان حساب تکراری است؛ با فرمان برو عنوان حساب آن را اصلاح کن."); return }
+                    database.execSQL("INSERT INTO bank_accounts(bank_name,title,account_number,opening_balance,balance) VALUES(?,?,?,?,?)", arrayOf(bank,title,draft.accountNumber,opening,opening))
+                    voiceEngine.clear()
+                    bankAccounts()
+                    assistantReply("حساب بانکی $title ثبت شد.")
+                }
+                VoiceConversationEngine.BankAction.DEPOSIT, VoiceConversationEngine.BankAction.WITHDRAW -> {
+                    val title = draft.accountTitle?.trim().orEmpty()
+                    val amount = draft.amount
+                    if (title.isBlank() || amount == null || amount <= 0L) { assistantReply("اطلاعات تراکنش بانکی کامل نیست."); return }
+                    val account = database.rawQuery("SELECT id,balance FROM bank_accounts WHERE title=?", arrayOf(title)).use { cur -> if (cur.moveToFirst()) Pair(cur.getLong(0),cur.getLong(1)) else null }
+                    if (account == null) { assistantReply("حساب بانکی با این عنوان پیدا نشد؛ عنوان را اصلاح کن."); return }
+                    val isDeposit = draft.action == VoiceConversationEngine.BankAction.DEPOSIT
+                    if (!isDeposit && account.second < amount) { assistantReply("موجودی حساب برای برداشت کافی نیست؛ تراکنش ثبت نشد."); return }
+                    database.beginTransaction()
+                    try {
+                        val delta = if (isDeposit) amount else -amount
+                        database.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(delta,account.first))
+                        database.execSQL("INSERT INTO bank_transactions(account_id,kind,amount,description) VALUES(?,?,?,?)", arrayOf(account.first,if(isDeposit)"واریز" else "برداشت",amount,draft.description ?: "تراکنش بانکی"))
+                        database.setTransactionSuccessful()
+                    } finally { database.endTransaction() }
+                    voiceEngine.clear()
+                    bankAccounts()
+                    assistantReply(if(isDeposit) "واریز $amount ریال به $title ثبت شد." else "برداشت $amount ریال از $title ثبت شد.")
+                }
+                VoiceConversationEngine.BankAction.TRANSFER -> {
+                    val sourceTitle = draft.sourceAccount?.trim().orEmpty()
+                    val destinationTitle = draft.destinationAccount?.trim().orEmpty()
+                    val amount = draft.amount
+                    if (sourceTitle.isBlank() || destinationTitle.isBlank() || sourceTitle == destinationTitle || amount == null || amount <= 0L) {
+                        assistantReply("اطلاعات انتقال بانکی معتبر نیست.")
+                        return
+                    }
+                    val source = database.rawQuery("SELECT id,balance FROM bank_accounts WHERE title=?", arrayOf(sourceTitle)).use { cur -> if(cur.moveToFirst()) Pair(cur.getLong(0),cur.getLong(1)) else null }
+                    val destination = database.rawQuery("SELECT id FROM bank_accounts WHERE title=?", arrayOf(destinationTitle)).use { cur -> if(cur.moveToFirst()) cur.getLong(0) else null }
+                    if (source == null || destination == null || source.first == destination) { assistantReply("حساب مبدأ یا مقصد پیدا نشد."); return }
+                    if (source.second < amount) { assistantReply("موجودی حساب مبدأ کافی نیست؛ انتقال انجام نشد."); return }
+                    database.beginTransaction()
+                    try {
+                        database.execSQL("UPDATE bank_accounts SET balance=balance-? WHERE id=?", arrayOf(amount,source.first))
+                        database.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(amount,destination))
+                        database.execSQL("INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)", arrayOf(source.first,"انتقال",amount,draft.description ?: "انتقال بانکی",destinationTitle))
+                        database.execSQL("INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)", arrayOf(destination,"دریافت انتقال",amount,draft.description ?: "انتقال بانکی",sourceTitle))
+                        database.setTransactionSuccessful()
+                    } finally { database.endTransaction() }
+                    voiceEngine.clear()
+                    bankAccounts()
+                    assistantReply("انتقال $amount ریال از $sourceTitle به $destinationTitle ثبت شد.")
+                }
+            }
+        } catch (exception: Exception) {
+            assistantReply("ثبت عملیات بانکی انجام نشد: ${exception.message ?: "خطای نامشخص"}")
+        }
+    }
+
     private fun showVoiceItemConfirmation() {
         val d=voiceEngine.itemDraft ?: return
         val name=d.name?.trim().orEmpty(); val buy=d.buyPrice; val sell=d.sellPrice; val stock=d.stock
@@ -1486,6 +1559,10 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 items()
                 assistantReply("ثبت کالای جدید. " + voiceEngine.acceptItemAnswer(" "))
             }
+            is VoiceConversationEngine.Command.StartBankAction -> {
+                bankAccounts()
+                assistantReply(voiceEngine.acceptBankAnswer(" "))
+            }
             is VoiceConversationEngine.Command.Open -> {
                 when (command.section) {
                     VoiceConversationEngine.Section.HOME -> home()
@@ -1505,12 +1582,16 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 }
                 assistantReply("بخش موردنظر باز شد؛ فرمان بعدی را بگو.")
             }
-            is VoiceConversationEngine.Command.Next -> assistantReply(voiceEngine.move(1))
-            is VoiceConversationEngine.Command.Previous -> assistantReply(voiceEngine.move(-1))
+            is VoiceConversationEngine.Command.Next -> assistantReply(if (voiceEngine.bankDraft != null) voiceEngine.moveBank(1) else if (voiceEngine.itemDraft != null) voiceEngine.moveItem(1) else voiceEngine.move(1))
+            is VoiceConversationEngine.Command.Previous -> assistantReply(if (voiceEngine.bankDraft != null) voiceEngine.moveBank(-1) else if (voiceEngine.itemDraft != null) voiceEngine.moveItem(-1) else voiceEngine.move(-1))
             is VoiceConversationEngine.Command.Navigate -> assistantReply(voiceEngine.navigate(command.step))
             is VoiceConversationEngine.Command.NavigateItem -> assistantReply(voiceEngine.navigateItem(command.step))
+            is VoiceConversationEngine.Command.NavigateBank -> assistantReply(voiceEngine.navigateBank(command.step))
             is VoiceConversationEngine.Command.Answer -> {
-                if (voiceEngine.itemDraft != null) {
+                if (voiceEngine.bankDraft != null) {
+                    assistantReply(voiceEngine.acceptBankAnswer(raw))
+                    if (voiceEngine.bankDraft?.step == VoiceConversationEngine.BankStep.CONFIRMATION) showVoiceBankConfirmation()
+                } else if (voiceEngine.itemDraft != null) {
                     when(raw) {
                         "بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد" -> assistantReply(voiceEngine.moveItem(1))
                         "قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد" -> assistantReply(voiceEngine.moveItem(-1))
@@ -1521,9 +1602,11 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 else assistantReply("فرمان شناخته نشد: " + raw)
             }
             is VoiceConversationEngine.Command.Confirm -> {
+                val bankDraft = voiceEngine.bankDraft
                 val itemDraft=voiceEngine.itemDraft
                 val draft = voiceEngine.draft
-                if(itemDraft!=null && itemDraft.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
+                if (bankDraft != null && bankDraft.step == VoiceConversationEngine.BankStep.CONFIRMATION) saveVoiceBankDraft(bankDraft)
+                else if(itemDraft!=null && itemDraft.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
                 else if (draft == null || draft.step != VoiceConversationEngine.Step.CONFIRMATION) {
                     assistantReply("پیش‌نویس آماده تأیید وجود ندارد.")
                 } else {
