@@ -264,6 +264,8 @@ override fun onCreate(savedInstanceState: Bundle?) {
 
     
 
+private fun formatGrouped(value: Long): String = String.format(Locale.US, "%,d", value)
+
 private fun txt(
     s: String,
     size: Int = 15,
@@ -576,9 +578,9 @@ private fun home() {
             }
             voiceDraftPanel("فرم ثبت کالا — اطلاعات واردشده", listOf(
                 "نام" to (d.name ?: ""), "کد" to (d.code ?: ""),
-                "قیمت خرید" to (d.buyPrice?.toString() ?: ""),
-                "قیمت فروش" to (d.sellPrice?.toString() ?: ""),
-                "موجودی" to (d.stock?.toString() ?: ""),
+                "قیمت خرید" to (d.buyPrice?.let { formatGrouped(it) + " ریال" } ?: ""),
+                "قیمت فروش" to (d.sellPrice?.let { formatGrouped(it) + " ریال" } ?: ""),
+                "موجودی" to (d.stock?.let { java.text.DecimalFormat("#,##0.###").format(it) } ?: ""),
                 "واحد" to (d.unit ?: "")
             ), current) {
                 voiceEngine.cancelActiveWorkflow()
@@ -648,14 +650,22 @@ body.addView(
             btn("ویرایش / حذف کالا: $name") {
                 AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("ویرایش اطلاعات", "حذف کالا")){_,choice->
                     if(choice==0) {
-                        val current=db.readableDatabase.rawQuery("SELECT name,code,buy,sell,unit FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())listOf(c.getString(0),c.getString(1)?:"",c.getLong(2).toString(),c.getLong(3).toString(),c.getString(4)?:"عدد") else emptyList()}
-                        if(current.size==5) {
+                        val current=db.readableDatabase.rawQuery("SELECT name,code,buy,sell,stock,unit FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())listOf(c.getString(0),c.getString(1)?:"",c.getLong(2).toString(),c.getLong(3).toString(),c.getDouble(4).toString(),c.getString(5)?:"عدد") else emptyList()}
+                        if(current.size==6) {
                             val box=LinearLayout(this).apply{orientation=1;setPadding(18,4,18,4)}
-                            val fields=listOf("نام","کد","قیمت خرید","قیمت فروش","واحد").mapIndexed{i,label->field(label).also{it.setText(current[i]);box.addView(it)}}
+                            val labels=listOf("نام","کد","قیمت خرید (ریال)","قیمت فروش (ریال)","موجودی","واحد")
+                            val fields=labels.mapIndexed{i,label->field(label).also{it.setText(current[i]);box.addView(it,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=8})}}
                             AlertDialog.Builder(this).setTitle("ویرایش کالا").setView(box).setPositiveButton("ذخیره"){_,_->
-                                val v=fields.map{it.text.toString().trim()}; val b=v[2].toLongOrNull(); val sell=v[3].toLongOrNull()
-                                if(v[0].isBlank()||b==null||sell==null||b<0||sell<0){toast("اطلاعات نامعتبر است");return@setPositiveButton}
-                                db.writableDatabase.execSQL("UPDATE items SET name=?,code=?,buy=?,sell=?,unit=? WHERE id=?",arrayOf(v[0],v[1],b,sell,v[4].ifBlank{"عدد"},id));items()
+                                val v=fields.map{it.text.toString().trim()}
+                                val b=v[2].replace(",","").toLongOrNull(); val sell=v[3].replace(",","").toLongOrNull()
+                                val stock=v[4].replace(",","").toDoubleOrNull()
+                                if(v[0].isBlank()||b==null||sell==null||stock==null||b<0||sell<0||!stock.isFinite()||stock<0){toast("نام، قیمت‌ها و موجودی باید معتبر و غیرمنفی باشند");return@setPositiveButton}
+                                try {
+                                    db.writableDatabase.execSQL("UPDATE items SET name=?,code=?,buy=?,sell=?,stock=?,unit=?,avg_cost=CASE WHEN buy<>? THEN ? ELSE avg_cost END WHERE id=?",
+                                        arrayOf(v[0],v[1],b,sell,stock,v[5].ifBlank{"عدد"},b,b.toDouble(),id))
+                                    toast("اطلاعات کالا ویرایش شد")
+                                    items()
+                                } catch(e:Exception) { toast("ویرایش انجام نشد: ${e.message ?: "خطای نامشخص"}") }
                             }.setNegativeButton("انصراف",null).show()
                         }
                     } else {
