@@ -100,7 +100,7 @@ class VoiceConversationEngine {
         if (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید")) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
         if (listOf("صبر کن", "بس کن", "ساکت شو", "قطع کن").any { t.contains(it) }) return Command.StopSpeaking
         if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
-        if (t in listOf("لغو", "انصراف", "بی خیال")) { draft = null; return Command.Cancel }
+        if (t in listOf("لغو", "انصراف", "بی خیال")) { draft = null; itemDraft = null; bankDraft = null; return Command.Cancel }
         if (bankDraft != null) {
             if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) return Command.Next
             if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) return Command.Previous
