@@ -667,6 +667,26 @@ body.addView(
     }
     private fun contacts() {
         body.removeAllViews(); body.addView(txt("مخاطبین",20,true))
+        voiceEngine.contactDraft?.let { d ->
+            val current = when (d.step) {
+                VoiceConversationEngine.ContactStep.NAME -> "نام مخاطب"
+                VoiceConversationEngine.ContactStep.PHONE -> "شماره تماس"
+                VoiceConversationEngine.ContactStep.ADDRESS -> "نشانی"
+                VoiceConversationEngine.ContactStep.KIND -> "نوع مخاطب"
+                VoiceConversationEngine.ContactStep.CONFIRMATION -> "بررسی و تأیید نهایی"
+            }
+            voiceDraftPanel("فرم ثبت مخاطب — اطلاعات واردشده", listOf(
+                "نام" to (d.name ?: ""), "تلفن" to (d.phone ?: ""),
+                "نشانی" to (d.address ?: ""), "نوع" to (d.kind ?: "")
+            ), current) {
+                voiceEngine.cancelActiveWorkflow()
+                handsFreeEnabled = false
+                updateHandsFreeButton()
+                offlineSpeech.stopListening()
+                systemTts?.stop()
+                home()
+            }
+        }
         btn("افزودن مخاطب"){ask("مخاطب جدید",listOf("نام شخص یا شرکت","شماره تماس","نشانی","نوع: مشتری / فروشنده / هر دو")){v->
             if(v[0].isNotBlank()) db.writableDatabase.execSQL("INSERT INTO contacts(name,phone,address,kind) VALUES(?,?,?,?)",v.toTypedArray())
             contacts()
@@ -1703,6 +1723,10 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             is VoiceConversationEngine.Command.StartInvoice -> {
                 assistantReply("نام مشتری یا فروشنده را بگو.")
             }
+            is VoiceConversationEngine.Command.StartContactRegistration -> {
+                contacts()
+                assistantReply(voiceEngine.acceptContactAnswer(" "))
+            }
             is VoiceConversationEngine.Command.StartItemRegistration -> {
                 items()
                 assistantReply("ثبت کالای جدید. " + voiceEngine.acceptItemAnswer(" "))
@@ -1715,24 +1739,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 when (command.section) {
                     VoiceConversationEngine.Section.HOME -> home()
                     VoiceConversationEngine.Section.ITEMS -> items()
-                    VoiceConversationEngine.Section.CONTACTS -> {
-                        contacts()
-                        val spokenIntent = voiceEngine.normalize(raw)
-                        if (spokenIntent.contains("افزودن مخاطب") || spokenIntent.contains("ثبت مخاطب") || spokenIntent.contains("مخاطب جدید")) {
-                            ask("ثبت مخاطب جدید", listOf("نام شخص یا شرکت", "شماره تماس", "نشانی", "نوع: مشتری / فروشنده / هر دو")) { values ->
-                                if (values[0].isBlank()) {
-                                    toast("نام مخاطب الزامی است")
-                                } else {
-                                    db.writableDatabase.execSQL(
-                                        "INSERT INTO contacts(name,phone,address,kind) VALUES(?,?,?,?)",
-                                        values.toTypedArray()
-                                    )
-                                    toast("مخاطب ثبت شد")
-                                    contacts()
-                                }
-                            }
-                        }
-                    }
+                    VoiceConversationEngine.Section.CONTACTS -> contacts()
                     VoiceConversationEngine.Section.SALES -> invoice("فروش")
                     VoiceConversationEngine.Section.PURCHASES -> invoice("خرید")
                     VoiceConversationEngine.Section.CASH -> cash()
@@ -1783,16 +1790,33 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                     items()
                     assistantReply(reply)
                     if(voiceEngine.itemDraft?.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
+                } else if (voiceEngine.contactDraft != null) {
+                    val reply = voiceEngine.acceptContactAnswer(raw)
+                    contacts()
+                    assistantReply(reply)
                 } else if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
                 else assistantReply("فرمان شناخته نشد: " + raw)
             }
             is VoiceConversationEngine.Command.Confirm -> {
                 val bankDraft = voiceEngine.bankDraft
                 val itemDraft=voiceEngine.itemDraft
+                val contactDraft=voiceEngine.contactDraft
                 val draft = voiceEngine.draft
                 if (bankDraft != null && bankDraft.step == VoiceConversationEngine.BankStep.CONFIRMATION) saveVoiceBankDraft(bankDraft)
                 else if(itemDraft!=null && itemDraft.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
-                else if (draft == null || draft.step != VoiceConversationEngine.Step.CONFIRMATION) {
+                else if (contactDraft != null && contactDraft.step == VoiceConversationEngine.ContactStep.CONFIRMATION) {
+                    val name = contactDraft.name
+                    if (name.isNullOrBlank()) assistantReply("نام مخاطب الزامی است.")
+                    else {
+                        db.writableDatabase.execSQL(
+                            "INSERT INTO contacts(name,phone,address,kind) VALUES(?,?,?,?)",
+                            arrayOf(name, contactDraft.phone, contactDraft.address, contactDraft.kind)
+                        )
+                        voiceEngine.cancelActiveWorkflow()
+                        contacts()
+                        assistantReply("مخاطب با موفقیت ثبت شد.")
+                    }
+                } else if (draft == null || draft.step != VoiceConversationEngine.Step.CONFIRMATION) {
                     assistantReply("پیش‌نویس آماده تأیید وجود ندارد.")
                 } else {
                     saveVoiceInvoice(draft)
