@@ -12,6 +12,7 @@ android {
         minSdk = 23
         targetSdk = 28
         versionCode = 23
+        // Voice-input fixes: Persian spoken amounts, quantities, and hands-free return-home behavior.
         versionName = "1.2.9"
 
         // The target phone (Galaxy A54) uses ARM64; omit unused emulator/x86 native runtimes.
