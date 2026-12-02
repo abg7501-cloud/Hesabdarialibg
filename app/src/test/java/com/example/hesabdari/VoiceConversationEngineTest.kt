@@ -105,7 +105,7 @@ class VoiceConversationEngineTest {
             engine.parse("حساب‌های بانکی")
         )
         assertEquals(
-            VoiceConversationEngine.Command.Open(VoiceConversationEngine.Section.BANKS),
+            VoiceConversationEngine.Command.StartBankAction(VoiceConversationEngine.BankAction.TRANSFER),
             engine.parse("انتقال وجه")
         )
     }
