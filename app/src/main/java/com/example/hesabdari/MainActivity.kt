@@ -186,7 +186,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             pendingVoiceField = null
             if (target != null) target.setText(spoken) else runVoiceCommand(spoken)
         },
-        onError = { message ->
+        onFailure = { message ->
             pendingVoiceField = null
             toast(message)
         }
