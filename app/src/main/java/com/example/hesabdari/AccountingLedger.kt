@@ -91,6 +91,7 @@ class LedgerActivity : Activity() {
                 VoiceConversationEngine.Section.ACCOUNTS -> showAccounts()
                 VoiceConversationEngine.Section.JOURNAL_ENTRIES -> showEntries()
                 VoiceConversationEngine.Section.HOME -> finish()
+                VoiceConversationEngine.Section.BANKS -> message("مدیریت حساب‌های بانکی در صفحه اصلی برنامه قرار دارد.")
                 else -> message("این بخش در صفحه اصلی برنامه قرار دارد.")
             }
             is VoiceConversationEngine.Command.Unknown -> message("متوجه نشدم؛ دوباره بگو.")
