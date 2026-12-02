@@ -15,6 +15,8 @@ class LedgerActivity : Activity() {
 
     private lateinit var db: SQLiteDatabase
     private lateinit var layout: LinearLayout
+    private lateinit var offlineSpeech: OfflinePersianSpeech
+    private val voiceEngine = VoiceAssistantSession.engine
 
     private val accounts = listOf(
         Pair(1101, "صندوق"),
@@ -43,9 +45,29 @@ class LedgerActivity : Activity() {
         super.onCreate(savedInstanceState)
         db = Db(this).writableDatabase
         createTables()
+        offlineSpeech = OfflinePersianSpeech(this, { spoken -> handleLedgerVoice(spoken) }, { error -> message(error) })
         showHome()
     }
 
+    private fun handleLedgerVoice(spoken: String) {
+        when (val command = voiceEngine.parse(spoken)) {
+            is VoiceConversationEngine.Command.StopSpeaking -> { offlineSpeech.stopListening(); message("متوقف شد.") }
+            is VoiceConversationEngine.Command.Cancel -> message("مکالمه لغو شد.")
+            is VoiceConversationEngine.Command.StartInvoice -> message("پیش‌نویس فاکتور شروع شد؛ برای ادامه به صفحه اصلی برگرد.")
+            is VoiceConversationEngine.Command.Answer -> {
+                if (voiceEngine.draft != null) message(voiceEngine.acceptAnswer(spoken))
+                else message("فرمان دفتر حسابداری را بگو؛ مانند تراز آزمایشی یا فهرست حساب‌ها.")
+            }
+            is VoiceConversationEngine.Command.Confirm -> message("پیش‌نویس هنوز ثبت نشده است؛ ثبت نهایی از فرم فاکتور انجام می‌شود.")
+            is VoiceConversationEngine.Command.Open -> when (command.section) {
+                VoiceConversationEngine.Section.LEDGER -> showHome()
+                VoiceConversationEngine.Section.REPORTS -> showTrialBalance()
+                VoiceConversationEngine.Section.HOME -> finish()
+                else -> message("این بخش در صفحه اصلی برنامه قرار دارد.")
+            }
+            is VoiceConversationEngine.Command.Unknown -> message("متوجه نشدم؛ دوباره بگو.")
+        }
+    }
     private fun createTables() {
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS accounts (
@@ -113,6 +135,7 @@ class LedgerActivity : Activity() {
         }
         layout.addView(title)
 
+        addButton("🎙 دستیار صوتی", { offlineSpeech.start() })
         addButton("ثبت سند حسابداری", ::newEntry)
         addButton("مشاهده اسناد حسابداری", ::showEntries)
         addButton("تراز آزمایشی", ::showTrialBalance)
@@ -358,7 +381,13 @@ class LedgerActivity : Activity() {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (::offlineSpeech.isInitialized) offlineSpeech.onPermissionResult(requestCode, grantResults)
+    }
+
     override fun onDestroy() {
+        if (::offlineSpeech.isInitialized) offlineSpeech.close()
         super.onDestroy()
     }
 }
