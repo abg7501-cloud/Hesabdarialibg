@@ -77,6 +77,8 @@ class VoiceConversationEngine {
         private set
     var bankDraft: BankDraft? = null
         private set
+    var contactDraft: ContactDraft? = null
+        private set
 
     fun cancelActiveWorkflow() { draft = null; itemDraft = null; bankDraft = null; contactDraft = null }
 
