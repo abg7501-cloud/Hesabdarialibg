@@ -69,4 +69,32 @@ class VoiceConversationEngineTest {
         assertEquals(VoiceConversationEngine.Command.Confirm, engine.parse("تأیید"))
     }
 
+    @Test
+    fun itemRegistrationCollectsFieldsAndSupportsNamedNavigation() {
+        val engine=VoiceConversationEngine()
+        assertEquals(VoiceConversationEngine.Command.StartItemRegistration,engine.parse("ثبت کالا"))
+        assertEquals("کد کالا را بگو؛ یا بگو رد شو.",engine.acceptItemAnswer("دفتر"))
+        assertEquals("قیمت خرید را به ریال بگو.",engine.acceptItemAnswer("رد شو"))
+        assertEquals("قیمت فروش را به ریال بگو.",engine.acceptItemAnswer("دو میلیون و پانصد هزار"))
+        assertEquals(VoiceConversationEngine.Command.NavigateItem(VoiceConversationEngine.ItemStep.BUY_PRICE),engine.parse("برو قیمت خرید"))
+        assertEquals(VoiceConversationEngine.ItemStep.BUY_PRICE,engine.itemDraft!!.step)
+        assertEquals("قیمت خرید را به ریال بگو.",engine.acceptItemAnswer("یک میلیون"))
+        assertEquals("قیمت فروش را به ریال بگو.",engine.acceptItemAnswer("دو میلیون"))
+        assertEquals("موجودی اولیه را به عدد بگو.",engine.acceptItemAnswer("سه میلیون"))
+        assertEquals("واحد کالا را بگو؛ مثلاً عدد یا کیلو.",engine.acceptItemAnswer("۱۲"))
+        val preview=engine.acceptItemAnswer("عدد")
+        org.junit.Assert.assertTrue(preview.contains("دفتر"))
+        assertEquals(VoiceConversationEngine.ItemStep.CONFIRMATION,engine.itemDraft!!.step)
+    }
+
+    @Test
+    fun parsesPersianSpokenMoneyAmount() {
+        val engine=VoiceConversationEngine()
+        engine.parse("ثبت کالا")
+        engine.acceptItemAnswer("کالا")
+        engine.acceptItemAnswer("رد شو")
+        assertEquals("قیمت فروش را به ریال بگو.",engine.acceptItemAnswer("دو میلیون و پانصد هزار"))
+        assertEquals(2_500_000L,engine.itemDraft!!.buyPrice)
+    }
+
 }
