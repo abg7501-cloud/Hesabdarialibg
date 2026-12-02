@@ -33,7 +33,7 @@ import android.util.Base64
 import android.view.*
 import android.widget.*
 
-class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 4) {
+class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 5) {
     override fun onCreate(d: SQLiteDatabase) {
         d.execSQL("CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT,address TEXT,kind TEXT)")
         d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد')")
@@ -46,6 +46,8 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 4) {
         d.execSQL("ALTER TABLE invoice_lines ADD COLUMN unit_cost INTEGER NOT NULL DEFAULT 0")
         d.execSQL("ALTER TABLE invoice_lines ADD COLUMN cogs_total INTEGER NOT NULL DEFAULT 0")
         d.execSQL("CREATE TABLE installment_payments(id INTEGER PRIMARY KEY AUTOINCREMENT,installment_id INTEGER NOT NULL,amount INTEGER NOT NULL,paid_at TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(installment_id) REFERENCES installments(id))")
+        d.execSQL("CREATE TABLE bank_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT,bank_name TEXT NOT NULL,title TEXT NOT NULL UNIQUE,account_number TEXT,opening_balance INTEGER NOT NULL DEFAULT 0,balance INTEGER NOT NULL DEFAULT 0)")
+        d.execSQL("CREATE TABLE bank_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,account_id INTEGER NOT NULL,kind TEXT NOT NULL,amount INTEGER NOT NULL,description TEXT,party TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(account_id) REFERENCES bank_accounts(id))")
     }
     override fun onUpgrade(d: SQLiteDatabase, old: Int, now: Int) {
         if (old < 2) {
@@ -57,6 +59,10 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 4) {
             d.execSQL("ALTER TABLE invoices ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'نامشخص'")
             d.execSQL("ALTER TABLE invoices ADD COLUMN due_days INTEGER")
             d.execSQL("ALTER TABLE invoices ADD COLUMN party_phone TEXT")
+        }
+        if (old < 5) {
+            d.execSQL("CREATE TABLE IF NOT EXISTS bank_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT,bank_name TEXT NOT NULL,title TEXT NOT NULL UNIQUE,account_number TEXT,opening_balance INTEGER NOT NULL DEFAULT 0,balance INTEGER NOT NULL DEFAULT 0)")
+            d.execSQL("CREATE TABLE IF NOT EXISTS bank_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,account_id INTEGER NOT NULL,kind TEXT NOT NULL,amount INTEGER NOT NULL,description TEXT,party TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(account_id) REFERENCES bank_accounts(id))")
         }
         if (old < 3) {
             d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
@@ -470,7 +476,8 @@ private fun home() {
     btn("🧾 فاکتور خرید") { invoice("خرید") }
     btn("🛒 فاکتور فروش") { invoice("فروش") }
     btn("💰 درآمد و هزینه", ::cash)
-    btn("🏦 چک‌ها", ::checks)
+    btn("🏦 حساب‌های بانکی", ::bankAccounts)
+    btn("🧾 چک‌ها", ::checks)
     btn("📅 اقساط", ::installments)
     btn("📚 سوابق فاکتورها و ابطال امن", ::invoiceHistory)
     btn("📊 گزارش‌های مالی", ::reports)
