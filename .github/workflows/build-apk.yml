@@ -1,4 +1,5 @@
 name: Build Android APK
+# Keep this workflow push-triggered on the dedicated development branch.
 
 on:
   workflow_dispatch:
