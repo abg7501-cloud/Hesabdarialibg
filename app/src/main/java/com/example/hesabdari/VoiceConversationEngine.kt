@@ -8,6 +8,8 @@ class VoiceConversationEngine {
     enum class Kind { SALE, PURCHASE }
     enum class Step { CUSTOMER, PHONE, ITEM, QUANTITY, PRICE, PAYMENT, DUE_DAYS, CONFIRMATION }
     enum class ItemStep { NAME, CODE, BUY_PRICE, SELL_PRICE, STOCK, UNIT, CONFIRMATION }
+    enum class ContactStep { NAME, PHONE, ADDRESS, KIND, CONFIRMATION }
+    data class ContactDraft(var name: String? = null, var phone: String? = null, var address: String? = null, var kind: String? = null, var step: ContactStep = ContactStep.NAME)
     enum class BankAction { ACCOUNT, DEPOSIT, WITHDRAW, TRANSFER }
     enum class BankStep { BANK_NAME, ACCOUNT_TITLE, ACCOUNT_NUMBER, OPENING_BALANCE, ACCOUNT, SOURCE_ACCOUNT, DESTINATION_ACCOUNT, AMOUNT, DESCRIPTION, CONFIRMATION }
     data class BankDraft(
@@ -55,6 +57,7 @@ class VoiceConversationEngine {
         data class Open(val section: Section) : Command()
         data class StartInvoice(val kind: Kind) : Command()
         object StartItemRegistration : Command()
+        object StartContactRegistration : Command()
         data class Answer(val text: String) : Command()
         data class Navigate(val step: Step) : Command()
         data class NavigateItem(val step: ItemStep) : Command()
@@ -75,7 +78,7 @@ class VoiceConversationEngine {
     var bankDraft: BankDraft? = null
         private set
 
-    fun cancelActiveWorkflow() { draft = null; itemDraft = null; bankDraft = null }
+    fun cancelActiveWorkflow() { draft = null; itemDraft = null; bankDraft = null; contactDraft = null }
 
     fun normalize(input: String): String {
         val mapped = buildString(input.length) {
@@ -95,7 +98,7 @@ class VoiceConversationEngine {
     fun parse(input: String): Command {
         val t = normalize(input)
         if (t.isBlank()) return Command.Unknown
-        if (bankDraft == null && itemDraft == null && draft == null && (t.contains("ثبت حساب بانکی") || t.contains("افزودن حساب بانکی") || t.contains("حساب جدید بانکی"))) { bankDraft = BankDraft(BankAction.ACCOUNT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.ACCOUNT) }
+        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("افزودن مخاطب") || t.contains("ثبت مخاطب") || t.contains("مخاطب جدید"))) { contactDraft = ContactDraft(); return Command.StartContactRegistration }\n        if (bankDraft == null && itemDraft == null && draft == null && (t.contains("ثبت حساب بانکی") || t.contains("افزودن حساب بانکی") || t.contains("حساب جدید بانکی"))) { bankDraft = BankDraft(BankAction.ACCOUNT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.ACCOUNT) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("واریز بانکی") || t.contains("ثبت واریز"))) { bankDraft = BankDraft(BankAction.DEPOSIT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.DEPOSIT) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("برداشت بانکی") || t.contains("ثبت برداشت"))) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("انتقال وجه") || t.contains("انتقال بانکی"))) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
@@ -180,7 +183,7 @@ class VoiceConversationEngine {
         // During an active dialogue, ordinary speech is an answer for the current field.
         // Explicit navigation/cancel/confirm commands have already been handled above.
         // Do not reject valid field values as unknown commands.
-        if (bankDraft != null || itemDraft != null || draft != null) return Command.Answer(input.trim())
+        if (bankDraft != null || itemDraft != null || draft != null || contactDraft != null) return Command.Answer(input.trim())
 
         if (t.contains("فاکتور فروش") || t.contains("فروش جدید")) {
             draft = Draft(Kind.SALE); return Command.StartInvoice(Kind.SALE)
@@ -259,6 +262,39 @@ class VoiceConversationEngine {
             Step.DUE_DAYS -> "چند روز مهلت پرداخت دارد؟"
             else -> "اطلاعات بعدی را بگو."
         }
+    }
+
+    fun acceptContactAnswer(raw: String): String {
+        val d = contactDraft ?: return "فرم مخاطب فعالی وجود ندارد."
+        val a = raw.trim()
+        if (a.isBlank()) return promptForContact(d.step)
+        when (d.step) {
+            ContactStep.NAME -> { d.name = a; d.step = ContactStep.PHONE }
+            ContactStep.PHONE -> { d.phone = a.takeUnless { normalize(it) in listOf("رد شو", "بدون شماره", "ندارد") }; d.step = ContactStep.ADDRESS }
+            ContactStep.ADDRESS -> { d.address = a.takeUnless { normalize(it) in listOf("رد شو", "بدون نشانی", "ندارد") }; d.step = ContactStep.KIND }
+            ContactStep.KIND -> {
+                val kind = normalize(a)
+                d.kind = when {
+                    kind.contains("هر دو") || kind.contains("مشتری و فروشنده") -> "هر دو"
+                    kind.contains("مشتری") -> "مشتری"
+                    kind.contains("فروشنده") -> "فروشنده"
+                    else -> return "نوع مخاطب را مشتری، فروشنده یا هر دو بگو."
+                }
+                d.step = ContactStep.CONFIRMATION
+            }
+            ContactStep.CONFIRMATION -> return "برای ثبت مخاطب، تأیید نهایی را بگو."
+        }
+        return if (d.step == ContactStep.CONFIRMATION)
+            "پیش‌نویس مخاطب: ${d.name}، تلفن ${d.phone ?: "ثبت نشده"}، نشانی ${d.address ?: "ثبت نشده"}، نوع ${d.kind}. برای ثبت بگو تأیید."
+        else promptForContact(d.step)
+    }
+
+    private fun promptForContact(step: ContactStep): String = when (step) {
+        ContactStep.NAME -> "نام شخص یا شرکت را بگو."
+        ContactStep.PHONE -> "شماره تماس را بگو؛ یا بگو رد شو."
+        ContactStep.ADDRESS -> "نشانی را بگو؛ یا بگو رد شو."
+        ContactStep.KIND -> "نوع مخاطب را مشتری، فروشنده یا هر دو بگو."
+        ContactStep.CONFIRMATION -> "اطلاعات مخاطب آماده است؛ برای ثبت نهایی بگو تأیید."
     }
 
     fun acceptBankAnswer(raw: String): String {
@@ -369,7 +405,7 @@ class VoiceConversationEngine {
         ItemStep.UNIT -> "واحد کالا را بگو؛ مثلاً عدد یا کیلو."
         ItemStep.CONFIRMATION -> "اطلاعات کالا آماده است؛ برای ثبت نهایی بگو تأیید."
     }
-    fun clear() { draft = null; itemDraft = null; bankDraft = null }
+    fun clear() { draft = null; itemDraft = null; bankDraft = null; contactDraft = null }
 
     fun navigate(step: Step): String {
         val d = draft ?: return "فرم گفت‌وگویی فعالی وجود ندارد."
