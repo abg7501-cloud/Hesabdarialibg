@@ -82,6 +82,27 @@ class VoiceConversationEngineTest {
     }
 
     @Test
+    fun stopDuringActiveBankWorkflowCancelsDraft() {
+        val engine = VoiceConversationEngine()
+        assertEquals(
+            VoiceConversationEngine.Command.StartBankAction(VoiceConversationEngine.BankAction.ACCOUNT),
+            engine.parse("ثبت حساب بانکی")
+        )
+        assertNotNull(engine.bankDraft)
+        assertEquals(VoiceConversationEngine.Command.Cancel, engine.parse("متوقف شو"))
+        assertNull(engine.bankDraft)
+    }
+
+    @Test
+    fun dashboardPhraseCancelsActiveItemWorkflow() {
+        val engine = VoiceConversationEngine()
+        assertEquals(VoiceConversationEngine.Command.StartItemRegistration, engine.parse("افزودن کالا"))
+        engine.acceptItemAnswer("دفتر")
+        assertEquals(VoiceConversationEngine.Command.Cancel, engine.parse("برگرد خانه"))
+        assertNull(engine.itemDraft)
+    }
+
+    @Test
     fun confirmationCommandIsAvailableOnlyAfterDialogueCompletes() {
         val engine = VoiceConversationEngine()
         assertEquals(
