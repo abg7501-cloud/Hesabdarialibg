@@ -107,11 +107,11 @@ class VoiceConversationEngine {
             if (t.startsWith("برو ") || t.startsWith("برو به ")) {
                 val target = t.removePrefix("برو به ").removePrefix("برو ").trim()
                 val step = when {
+                    target.contains("مقصد") -> BankStep.DESTINATION_ACCOUNT
+                    target.contains("مبدأ") || target.contains("مبدا") -> BankStep.SOURCE_ACCOUNT
                     target.contains("بانک") -> BankStep.BANK_NAME
                     target.contains("عنوان") || target.contains("حساب") -> if (bankDraft?.action == BankAction.TRANSFER) BankStep.SOURCE_ACCOUNT else BankStep.ACCOUNT_TITLE
                     target.contains("شماره") -> BankStep.ACCOUNT_NUMBER
-                    target.contains("مبدأ") || target.contains("مبدا") -> BankStep.SOURCE_ACCOUNT
-                    target.contains("مقصد") -> BankStep.DESTINATION_ACCOUNT
                     target.contains("موجودی") -> BankStep.OPENING_BALANCE
                     target.contains("مبلغ") || target.contains("قیمت") -> BankStep.AMOUNT
                     target.contains("شرح") -> BankStep.DESCRIPTION
