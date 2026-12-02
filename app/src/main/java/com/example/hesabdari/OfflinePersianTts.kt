@@ -32,7 +32,7 @@ class OfflinePersianTts(
     private var engine: OfflineTts? = null
     @Volatile private var closed = false
 
-    fun speak(text: String) {
+    fun speak(text: String, onComplete: (() -> Unit)? = null) {
         val safeText = text.trim().take(500)
         if (safeText.isBlank() || closed) return
         val request = requestId.incrementAndGet()
@@ -111,6 +111,11 @@ class OfflinePersianTts(
                 } catch (_: Exception) { }
                 output?.release()
                 if (audioTrack === output) audioTrack = null
+                if (request == requestId.get() && !closed) {
+                    mainHandler.post {
+                        if (request == requestId.get() && !closed) onComplete?.invoke()
+                    }
+                }
             }
         }
     }
