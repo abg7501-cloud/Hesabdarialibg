@@ -100,7 +100,13 @@ class VoiceConversationEngine {
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("برداشت بانکی") || t.contains("ثبت برداشت"))) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("انتقال وجه") || t.contains("انتقال بانکی"))) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید"))) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
-        if (listOf("لغو", "انصراف", "بی خیال", "لغو ثبت", "متوقف شو و برگرد").any { t == it || t.contains(it) }) {
+        // Explicit cancellation and dashboard phrases take priority over field-answer routing.
+        if (listOf(
+                "لغو", "لغو کن", "انصراف", "انصراف بده", "بی خیال", "لغو ثبت",
+                "متوقف شو و برگرد", "متوقف شو", "متوقف کن", "پایان ثبت",
+                "برگرد خانه", "برو خانه", "صفحه اصلی", "صفحهٔ اصلی",
+                "بازگشت به صفحه اصلی", "برگرد صفحه اول", "برو صفحه اصلی"
+            ).any { t == it || t.contains(it) }) {
             cancelActiveWorkflow()
             return Command.Cancel
         }
