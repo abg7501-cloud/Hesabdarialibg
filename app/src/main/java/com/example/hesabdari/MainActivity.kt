@@ -650,7 +650,7 @@ private fun home() {
                 toast("ثبت کالا انجام نشد: ${e.message ?: "خطای نامشخص"}")
             }
         }}
-        val itemRows=mutableListOf<Pair<Long,String>>()
+        val itemRows=mutableListOf<Triple<Long,String,Boolean>>()
         db.readableDatabase.rawQuery("SELECT id,name,active FROM items ORDER BY active DESC,name",null).use{c->while(c.moveToNext())itemRows.add(Triple(c.getLong(0),c.getString(1),c.getInt(2)==1))}
         for ((id,name,isActive) in itemRows) {
             val details=db.readableDatabase.rawQuery("SELECT code,buy,sell,stock,unit,avg_cost FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())"کد ${c.getString(0)?.takeIf { it.isNotBlank() } ?: "ندارد"} | شناسه $id | $name | موجودی ${java.text.DecimalFormat("#,##0.###").format(c.getDouble(3))} ${c.getString(4)} | خرید ${formatGrouped(c.getLong(1))} ریال | فروش ${formatGrouped(c.getLong(2))} ریال | میانگین بهای تمام‌شده ${formatGrouped(c.getDouble(5).toLong())} ریال" else name}
