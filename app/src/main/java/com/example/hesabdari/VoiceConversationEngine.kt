@@ -496,8 +496,8 @@ class VoiceConversationEngine {
             .replace(Regex("[\\u200c\\u200d\\u200e\\u200f]"), " ")
             .replace(Regex("[،؛:]"), " ")
             .trim()
-        val isToman = Regex("(?:^|\\s)(تومان|تومن)$").containsMatchIn(cleaned)
-        cleaned = cleaned.replace(Regex("\\s+(ریال|ریالی|تومان|تومن|عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن|روز)$"), "").trim()
+        val isToman = Regex("(?:^|\\s*)(تومان|تومن)$").containsMatchIn(cleaned)
+        cleaned = cleaned.replace(Regex("\\s*(ریال|ریالی|تومان|تومن|عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن|روز)$"), "").trim()
         // Speech recognition sometimes joins the conjunction to the following number word.
         cleaned = cleaned.replace(Regex("(?<=\\s)و(?=\\S)"), "")
         val digits = asciiDigits(cleaned)
