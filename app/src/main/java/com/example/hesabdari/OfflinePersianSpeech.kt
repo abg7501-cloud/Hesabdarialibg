@@ -29,9 +29,12 @@ class OfflinePersianSpeech(
     private var speechService: SpeechService? = null
     private var loading = false
     private var listening = false
+    // Tracks explicit user intent, including while the model is loading asynchronously.
+    private var wantsListening = false
     private val mainHandler = Handler(Looper.getMainLooper())
 
     fun start() {
+        wantsListening = true
         if (listening || loading) return
         if (activity.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             activity.requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), PERMISSION_REQUEST)
@@ -42,9 +45,10 @@ class OfflinePersianSpeech(
 
     fun onPermissionResult(requestCode: Int, grantResults: IntArray) {
         if (requestCode != PERMISSION_REQUEST) return
-        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
+        if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED && wantsListening) {
             ensureModelAndListen()
         } else {
+            wantsListening = false
             onFailure("برای استفاده از میکروفون، اجازهٔ ضبط صدا لازم است.")
         }
     }
@@ -63,16 +67,22 @@ class OfflinePersianSpeech(
             { loaded ->
                 loading = false
                 model = loaded
-                beginListening()
+                // The Activity may have paused while the model was unpacking.
+                // Never open the microphone unless an explicit start is still pending.
+                if (wantsListening) beginListening()
             },
             { exception ->
                 loading = false
-                onFailure("مدل فارسی آفلاین آماده نشد: ${exception.message ?: "خطای نامشخص"}")
+                if (wantsListening) {
+                    wantsListening = false
+                    onFailure("مدل فارسی آفلاین آماده نشد: ${exception.message ?: "خطای نامشخص"}")
+                }
             }
         )
     }
 
     private fun beginListening() {
+        if (!wantsListening || activity.isFinishing || activity.isDestroyed) return
         val loaded = model ?: return
         try {
             val recognizer = Recognizer(loaded, 16000.0f)
@@ -82,6 +92,7 @@ class OfflinePersianSpeech(
             }
         } catch (exception: Exception) {
             listening = false
+            wantsListening = false
             onFailure("شروع تشخیص گفتار ممکن نشد: ${exception.message ?: "خطای نامشخص"}")
         }
     }
@@ -117,6 +128,8 @@ class OfflinePersianSpeech(
     }
 
     fun stopListening() {
+        // Also cancels a pending asynchronous model load from starting the microphone later.
+        wantsListening = false
         listening = false
         speechService?.let {
             try { it.stop() } catch (_: Exception) { }
