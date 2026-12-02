@@ -47,6 +47,11 @@ class LedgerActivity : Activity() {
         createTables()
         offlineSpeech = OfflinePersianSpeech(this, { spoken -> handleLedgerVoice(spoken) }, { error -> message(error) })
         showHome()
+        when (intent.getStringExtra("voice_action")) {
+            "trial_balance" -> showTrialBalance()
+            "accounts" -> showAccounts()
+            "entries" -> showEntries()
+        }
     }
 
     private fun handleLedgerVoice(spoken: String) {
@@ -64,7 +69,9 @@ class LedgerActivity : Activity() {
             is VoiceConversationEngine.Command.Confirm -> message("پیش‌نویس هنوز ثبت نشده است؛ ثبت نهایی از فرم فاکتور انجام می‌شود.")
             is VoiceConversationEngine.Command.Open -> when (command.section) {
                 VoiceConversationEngine.Section.LEDGER -> showHome()
-                VoiceConversationEngine.Section.REPORTS -> showTrialBalance()
+                VoiceConversationEngine.Section.REPORTS, VoiceConversationEngine.Section.TRIAL_BALANCE -> showTrialBalance()
+                VoiceConversationEngine.Section.ACCOUNTS -> showAccounts()
+                VoiceConversationEngine.Section.JOURNAL_ENTRIES -> showEntries()
                 VoiceConversationEngine.Section.HOME -> finish()
                 else -> message("این بخش در صفحه اصلی برنامه قرار دارد.")
             }
