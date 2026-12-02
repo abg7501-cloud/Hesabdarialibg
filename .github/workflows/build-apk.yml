@@ -49,12 +49,15 @@ jobs:
           rm /tmp/fa_IR-mana-medium.onnx /tmp/fa_IR-mana-medium.onnx.json
 
       - name: Restore persistent APK signing key
-        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hesabdari-debug.keystore"
-          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hesabdari-debug.keystore" >> "$GITHUB_ENV"
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hesabdari-debug.keystore"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hesabdari-debug.keystore" >> "$GITHUB_ENV"
+          else
+            echo "Persistent signing key not configured; using temporary debug certificate."
+          fi
 
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
