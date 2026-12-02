@@ -811,8 +811,9 @@ while (c.moveToNext()) {
 
 private fun invoiceHistory() {
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
-        rows("SELECT id,kind,COALESCE(party,''),total,created FROM invoices ORDER BY id DESC") {
-    "🧾 فاکتور شماره ${it.getLong(0)}\nنوع: ${it.getString(1)}\nطرف حساب: ${it.getString(2)}\nمبلغ: ${it.getLong(3)} ریال\nتاریخ: ${it.getString(4)}"
+        rows("SELECT id,kind,COALESCE(party,''),total,created,payment_method,due_days FROM invoices ORDER BY id DESC") {
+    val due = if (it.isNull(6)) "" else "\nمهلت پرداخت: ${it.getInt(6)} روز"
+    "🧾 فاکتور شماره ${it.getLong(0)}\nنوع: ${it.getString(1)}\nطرف حساب: ${it.getString(2)}\nمبلغ: ${it.getLong(3)} ریال\nپرداخت: ${it.getString(5)}$due\nتاریخ: ${it.getString(4)}"
         }
         btn("ابطال فاکتور با اصلاح موجودی") {
             ask("ابطال فاکتور", listOf("شماره فاکتور")) { v ->
