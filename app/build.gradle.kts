@@ -28,6 +28,25 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    // Use a persistent debug certificate when supplied by GitHub Actions.
+    // Without these environment variables, local debug builds keep Android's default signing.
+    val stableStore = System.getenv("ANDROID_KEYSTORE_PATH")
+    if (!stableStore.isNullOrBlank()) {
+        signingConfigs {
+            create("stableDebug") {
+                storeFile = file(stableStore)
+                storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+        buildTypes {
+            getByName("debug") {
+                signingConfig = signingConfigs.getByName("stableDebug")
+            }
+        }
+    }
 }
 
 dependencies {
