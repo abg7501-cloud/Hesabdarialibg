@@ -37,7 +37,7 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 4) {
     override fun onCreate(d: SQLiteDatabase) {
         d.execSQL("CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT,address TEXT,kind TEXT)")
         d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد')")
-        d.execSQL("CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP,payment_method TEXT NOT NULL DEFAULT 'نامشخص',due_days INTEGER)")
+        d.execSQL("CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP,payment_method TEXT NOT NULL DEFAULT 'نامشخص',due_days INTEGER,party_phone TEXT)")
         d.execSQL("CREATE TABLE invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER,item_id INTEGER,item_name TEXT,qty REAL,price INTEGER,line_total INTEGER)")
         d.execSQL("CREATE TABLE cash(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,title TEXT,party TEXT,amount INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP)")
         d.execSQL("CREATE TABLE checks(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,number TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'در انتظار')")
@@ -56,6 +56,7 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 4) {
         if (old < 4) {
             d.execSQL("ALTER TABLE invoices ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'نامشخص'")
             d.execSQL("ALTER TABLE invoices ADD COLUMN due_days INTEGER")
+            d.execSQL("ALTER TABLE invoices ADD COLUMN party_phone TEXT")
         }
         if (old < 3) {
             d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
@@ -765,7 +766,7 @@ while (c.moveToNext()) {
         }
         val payment = draft.payment ?: "نامشخص"
         val dueText = draft.dueDays?.let { "، مهلت $it روز" } ?: ""
-        val preview = "نوع: فاکتور $kind\\nطرف حساب: $party\\nکالا: ${item.second}\\nتعداد: $qty\\nقیمت واحد: $price ریال\\nجمع: $total ریال\\nپرداخت: $payment$dueText\\n\\nبا تأیید شما فاکتور در پایگاه داده ثبت و موجودی کالا به‌روزرسانی می‌شود."
+        val preview = "نوع: فاکتور $kind\nطرف حساب: $party\nکالا: ${item.second}\nتعداد: $qty\nقیمت واحد: $price ریال\nجمع: $total ریال\nپرداخت: $payment$dueText\n\nبا تأیید شما فاکتور در پایگاه داده ثبت و موجودی کالا به‌روزرسانی می‌شود."
         AlertDialog.Builder(this).setTitle("تأیید نهایی فاکتور صوتی").setMessage(preview)
             .setPositiveButton("تأیید و ثبت") { _, _ ->
                 d.beginTransaction()
@@ -777,6 +778,7 @@ while (c.moveToNext()) {
                     if (kind == "فروش" && qty > current.first) throw IllegalStateException("موجودی کالا کافی نیست")
                     val header = android.content.ContentValues().apply {
                         put("kind", kind); put("party", party); put("total", total); put("payment_method", payment)
+                        if (draft.phone != null) put("party_phone", draft.phone)
                         if (draft.dueDays != null) put("due_days", draft.dueDays)
                     }
                     val invoiceId = d.insertOrThrow("invoices", null, header)
@@ -811,9 +813,10 @@ while (c.moveToNext()) {
 
 private fun invoiceHistory() {
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
-        rows("SELECT id,kind,COALESCE(party,''),total,created,payment_method,due_days FROM invoices ORDER BY id DESC") {
+        rows("SELECT id,kind,COALESCE(party,''),total,created,payment_method,due_days,party_phone FROM invoices ORDER BY id DESC") {
     val due = if (it.isNull(6)) "" else "\nمهلت پرداخت: ${it.getInt(6)} روز"
-    "🧾 فاکتور شماره ${it.getLong(0)}\nنوع: ${it.getString(1)}\nطرف حساب: ${it.getString(2)}\nمبلغ: ${it.getLong(3)} ریال\nپرداخت: ${it.getString(5)}$due\nتاریخ: ${it.getString(4)}"
+    val phone = if (it.isNull(7)) "" else "\nتلفن: ${it.getString(7)}"
+    "🧾 فاکتور شماره ${it.getLong(0)}\nنوع: ${it.getString(1)}\nطرف حساب: ${it.getString(2)}$phone\nمبلغ: ${it.getLong(3)} ریال\nپرداخت: ${it.getString(5)}$due\nتاریخ: ${it.getString(4)}"
         }
         btn("ابطال فاکتور با اصلاح موجودی") {
             ask("ابطال فاکتور", listOf("شماره فاکتور")) { v ->
