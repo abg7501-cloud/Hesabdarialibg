@@ -121,6 +121,7 @@ class MainActivity : Activity() {
     private lateinit var handsFreeButton: Button
     private var handsFreeEnabled = false
     private var assistantForeground = false
+    private var voiceConfirmationDialogOpen = false
     private val voiceEngine = VoiceAssistantSession.engine
     private lateinit var db: Db
     private lateinit var body: LinearLayout
@@ -764,7 +765,8 @@ while (c.moveToNext()) {
         ).use { it.moveToFirst() }
         if(duplicate) { assistantReply("کالایی با همین نام یا کد از قبل وجود دارد؛ اطلاعات را اصلاح کن."); return }
         val preview="نام: $name\nکد: ${d.code ?: "ندارد"}\nقیمت خرید: $buy ریال\nقیمت فروش: $sell ریال\nموجودی: $stock ${d.unit ?: "عدد"}"
-        AlertDialog.Builder(this).setTitle("تأیید ثبت کالا").setMessage(preview)
+        voiceConfirmationDialogOpen = true
+        val dialog = AlertDialog.Builder(this).setTitle("تأیید ثبت کالا").setMessage(preview)
             .setPositiveButton("تأیید و ذخیره") { _, _ ->
                 try {
                     db.writableDatabase.execSQL("INSERT INTO items(name,code,buy,sell,stock,unit,avg_cost) VALUES(?,?,?,?,?,?,?)",
@@ -773,7 +775,12 @@ while (c.moveToNext()) {
                     assistantReply("کالای $name ثبت شد.")
                     items()
                 } catch(e:Exception) { assistantReply("ثبت کالا انجام نشد: ${e.message ?: "خطای نامشخص"}") }
-            }.setNegativeButton("اصلاح",null).show()
+            }.setNegativeButton("اصلاح",null).create()
+        dialog.setOnDismissListener {
+            voiceConfirmationDialogOpen = false
+            if (handsFreeEnabled && assistantForeground) beginHandsFreeListening(showMessage = false)
+        }
+        dialog.show()
     }
 
     private fun saveVoiceInvoice(draft: VoiceConversationEngine.Draft) {
@@ -1295,7 +1302,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
     }
 
     private fun beginHandsFreeListening(showMessage: Boolean) {
-        if (!handsFreeEnabled || !assistantForeground || isFinishing || isDestroyed) return
+        if (!handsFreeEnabled || !assistantForeground || voiceConfirmationDialogOpen || isFinishing || isDestroyed) return
         pendingVoiceField = null
         if (showMessage) toast("مکالمه پیوستهٔ آفلاین روشن شد؛ صحبت کن.")
         offlineSpeech.start()
@@ -1341,6 +1348,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                     VoiceConversationEngine.Section.ACCOUNTS -> startActivity(Intent(this, LedgerActivity::class.java).putExtra("voice_action", "accounts"))
                     VoiceConversationEngine.Section.JOURNAL_ENTRIES -> startActivity(Intent(this, LedgerActivity::class.java).putExtra("voice_action", "entries"))
                 }
+                assistantReply("بخش موردنظر باز شد؛ فرمان بعدی را بگو.")
             }
             is VoiceConversationEngine.Command.Next -> assistantReply(voiceEngine.move(1))
             is VoiceConversationEngine.Command.Previous -> assistantReply(voiceEngine.move(-1))
