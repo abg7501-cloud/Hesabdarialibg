@@ -515,7 +515,8 @@ private fun home() {
     body.addView(txt("داشبورد مدیریت مالی", 21, true))
     body.addView(txt("خلاصه وضعیت کسب‌وکار شما", 13, false))
 
-    card("تعداد کالاها", sum("SELECT COUNT(*) FROM items").toString())
+    card("تعداد کالاهای فعال", sum("SELECT COUNT(*) FROM items WHERE active=1").toString())
+    card("تعداد کالاهای غیرفعال", sum("SELECT COUNT(*) FROM items WHERE active=0").toString())
     card("تعداد مخاطبین", sum("SELECT COUNT(*) FROM contacts").toString())
     card("تعداد فاکتورها", sum("SELECT COUNT(*) FROM invoices").toString())
     card("تعداد حساب‌های بانکی", sum("SELECT COUNT(*) FROM bank_accounts").toString())
