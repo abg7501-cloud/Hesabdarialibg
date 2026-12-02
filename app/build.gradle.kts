@@ -13,6 +13,11 @@ android {
         targetSdk = 28
         versionCode = 6
         versionName = "1.0.4"
+
+        // The target phone (Galaxy A54) uses ARM64; omit unused emulator/x86 native runtimes.
+        ndk {
+            abiFilters += listOf("arm64-v8a")
+        }
     }
 
     compileOptions {
