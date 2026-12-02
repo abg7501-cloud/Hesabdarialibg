@@ -1254,6 +1254,9 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                     VoiceConversationEngine.Section.INSTALLMENTS -> installments()
                     VoiceConversationEngine.Section.REPORTS -> reports()
                     VoiceConversationEngine.Section.LEDGER -> startActivity(Intent(this, LedgerActivity::class.java))
+                    VoiceConversationEngine.Section.TRIAL_BALANCE -> startActivity(Intent(this, LedgerActivity::class.java).putExtra("voice_action", "trial_balance"))
+                    VoiceConversationEngine.Section.ACCOUNTS -> startActivity(Intent(this, LedgerActivity::class.java).putExtra("voice_action", "accounts"))
+                    VoiceConversationEngine.Section.JOURNAL_ENTRIES -> startActivity(Intent(this, LedgerActivity::class.java).putExtra("voice_action", "entries"))
                 }
             }
             is VoiceConversationEngine.Command.Next -> assistantReply(voiceEngine.move(1))
