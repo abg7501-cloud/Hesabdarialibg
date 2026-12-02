@@ -9,7 +9,7 @@ class VoiceConversationEngineTest {
     @Test
     fun normalizesArabicLettersAndPersianDigits() {
         val engine = VoiceConversationEngine()
-        assertEquals("کالا ۱۲۳", engine.normalize("ﻛالا ١٢٣").replace('١', '۱').replace('٢', '۲').replace('٣', '۳'))
+        assertEquals("کالا ۱۲۳", engine.normalize("كالا ١٢٣"))
     }
 
     @Test
