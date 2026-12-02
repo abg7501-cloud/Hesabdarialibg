@@ -518,8 +518,77 @@ private fun home() {
     btn("💾 پشتیبان‌گیری و بازیابی", ::backupInfo)
 }
 
+
+    private fun voiceDraftPanel(title: String, values: List<Pair<String, String>>, current: String, cancel: () -> Unit) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16, 14, 16, 14)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFEAF4EF.toInt())
+                cornerRadius = 18f
+                setStroke(2, 0xFF2E8061.toInt())
+            }
+        }
+        panel.addView(TextView(this).apply {
+            text = title
+            textSize = 18f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(0xFF174D3C.toInt())
+            gravity = Gravity.RIGHT
+        })
+        values.forEach { (label, value) ->
+            panel.addView(TextView(this).apply {
+                text = "$label: ${value.ifBlank { "—" }}"
+                textSize = 14f
+                setTextColor(0xFF263B32.toInt())
+                gravity = Gravity.RIGHT
+                setPadding(0, 7, 0, 2)
+            })
+        }
+        panel.addView(TextView(this).apply {
+            text = "مرحلهٔ فعلی: $current"
+            textSize = 15f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(0xFF00695C.toInt())
+            gravity = Gravity.RIGHT
+            setPadding(0, 12, 0, 4)
+        })
+        body.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+        val cancelButton = Button(this).apply {
+            text = "لغو ثبت و بازگشت به صفحهٔ اصلی"
+            isAllCaps = false
+            setOnClickListener { cancel() }
+        }
+        body.addView(cancelButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+    }
+
     private fun items() {
         body.removeAllViews(); body.addView(txt("کالاها و موجودی",20,true))
+        voiceEngine.itemDraft?.let { d ->
+            val current = when (d.step) {
+                VoiceConversationEngine.ItemStep.NAME -> "نام کالا"
+                VoiceConversationEngine.ItemStep.CODE -> "کد کالا"
+                VoiceConversationEngine.ItemStep.BUY_PRICE -> "قیمت خرید"
+                VoiceConversationEngine.ItemStep.SELL_PRICE -> "قیمت فروش"
+                VoiceConversationEngine.ItemStep.STOCK -> "موجودی اولیه"
+                VoiceConversationEngine.ItemStep.UNIT -> "واحد کالا"
+                VoiceConversationEngine.ItemStep.CONFIRMATION -> "بررسی و تأیید نهایی"
+            }
+            voiceDraftPanel("فرم ثبت کالا — اطلاعات واردشده", listOf(
+                "نام" to (d.name ?: ""), "کد" to (d.code ?: ""),
+                "قیمت خرید" to (d.buyPrice?.toString() ?: ""),
+                "قیمت فروش" to (d.sellPrice?.toString() ?: ""),
+                "موجودی" to (d.stock?.toString() ?: ""),
+                "واحد" to (d.unit ?: "")
+            ), current) {
+                voiceEngine.cancelActiveWorkflow()
+                handsFreeEnabled = false
+                updateHandsFreeButton()
+                offlineSpeech.stopListening()
+                systemTts?.stop()
+                home()
+            }
+        }
         btn("افزودن کالا"){ask("کالای جدید",listOf("نام کالا","کد کالا","قیمت خرید به ریال","قیمت فروش به ریال","موجودی اولیه","واحد")){v->
             val buy = v[2].toLongOrNull()
             val sell = v[3].toLongOrNull()
@@ -1029,6 +1098,33 @@ private fun invoiceHistory() {
     private fun bankAccounts() {
         body.removeAllViews()
         body.addView(txt("حساب‌های بانکی و گردش حساب", 20, true))
+        voiceEngine.bankDraft?.let { d ->
+            val current = when (d.step) {
+                VoiceConversationEngine.BankStep.BANK_NAME -> "نام بانک"
+                VoiceConversationEngine.BankStep.ACCOUNT_TITLE, VoiceConversationEngine.BankStep.ACCOUNT -> "عنوان حساب"
+                VoiceConversationEngine.BankStep.ACCOUNT_NUMBER -> "شماره حساب"
+                VoiceConversationEngine.BankStep.OPENING_BALANCE -> "موجودی افتتاحیه"
+                VoiceConversationEngine.BankStep.SOURCE_ACCOUNT -> "حساب مبدأ"
+                VoiceConversationEngine.BankStep.DESTINATION_ACCOUNT -> "حساب مقصد"
+                VoiceConversationEngine.BankStep.AMOUNT -> "مبلغ"
+                VoiceConversationEngine.BankStep.DESCRIPTION -> "شرح تراکنش"
+                VoiceConversationEngine.BankStep.CONFIRMATION -> "بررسی و تأیید نهایی"
+            }
+            voiceDraftPanel("فرم عملیات بانکی — اطلاعات واردشده", listOf(
+                "بانک" to (d.bankName ?: ""), "عنوان حساب" to (d.accountTitle ?: ""),
+                "شماره حساب" to (d.accountNumber ?: ""),
+                "موجودی افتتاحیه" to (d.openingBalance?.toString() ?: ""),
+                "حساب مبدأ" to (d.sourceAccount ?: ""), "حساب مقصد" to (d.destinationAccount ?: ""),
+                "مبلغ" to (d.amount?.toString() ?: ""), "شرح" to (d.description ?: "")
+            ), current) {
+                voiceEngine.cancelActiveWorkflow()
+                handsFreeEnabled = false
+                updateHandsFreeButton()
+                offlineSpeech.stopListening()
+                systemTts?.stop()
+                home()
+            }
+        }
         body.addView(txt("اطلاعات حساب‌ها و تراکنش‌ها فقط در پایگاه داده محلی برنامه نگهداری می‌شود.", 13))
 
         btn("افزودن حساب بانکی") {
@@ -1641,14 +1737,18 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             is VoiceConversationEngine.Command.NavigateBank -> assistantReply(voiceEngine.navigateBank(command.step))
             is VoiceConversationEngine.Command.Answer -> {
                 if (voiceEngine.bankDraft != null) {
-                    assistantReply(voiceEngine.acceptBankAnswer(raw))
+                    val reply = voiceEngine.acceptBankAnswer(raw)
+                    bankAccounts()
+                    assistantReply(reply)
                     if (voiceEngine.bankDraft?.step == VoiceConversationEngine.BankStep.CONFIRMATION) showVoiceBankConfirmation()
                 } else if (voiceEngine.itemDraft != null) {
-                    when(raw) {
-                        "بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد" -> assistantReply(voiceEngine.moveItem(1))
-                        "قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد" -> assistantReply(voiceEngine.moveItem(-1))
-                        else -> assistantReply(voiceEngine.acceptItemAnswer(raw))
+                    val reply = when(raw) {
+                        "بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد" -> voiceEngine.moveItem(1)
+                        "قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد" -> voiceEngine.moveItem(-1)
+                        else -> voiceEngine.acceptItemAnswer(raw)
                     }
+                    items()
+                    assistantReply(reply)
                     if(voiceEngine.itemDraft?.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
                 } else if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
                 else assistantReply("فرمان شناخته نشد: " + raw)
