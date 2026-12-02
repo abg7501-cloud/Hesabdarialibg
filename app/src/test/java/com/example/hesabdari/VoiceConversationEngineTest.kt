@@ -308,5 +308,21 @@ class VoiceConversationEngineTest {
         assertEquals(VoiceConversationEngine.Step.PHONE, engine.draft!!.step)
     }
 
+
+    @Test
+    fun itemStockAcceptsSpokenQuantityAndUnitCanBeSkipped() {
+        val engine = VoiceConversationEngine()
+        assertEquals(VoiceConversationEngine.Command.StartItemRegistration, engine.parse("افزودن کالا"))
+        engine.acceptItemAnswer("دفتر")
+        engine.acceptItemAnswer("رد شو")
+        engine.acceptItemAnswer("یکصد و بیست هزار")
+        engine.acceptItemAnswer("دویست و پنجاه هزار")
+        assertEquals("موجودی اولیه را بگو؛ مثلاً ۲۵۰ یا دویست و پنجاه. اگر موجودی صفر است بگو صفر.", engine.acceptItemAnswer("پنجاه عدد"))
+        assertEquals(50.0, engine.itemDraft!!.stock!!, 0.0001)
+        assertEquals("اطلاعات کالا آماده است؛ برای ثبت نهایی بگو تأیید.", engine.acceptItemAnswer("رد شو"))
+        assertEquals("عدد", engine.itemDraft!!.unit)
+        assertEquals(VoiceConversationEngine.ItemStep.CONFIRMATION, engine.itemDraft!!.step)
+    }
+
 }
 
