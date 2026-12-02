@@ -33,6 +33,27 @@ class VoiceConversationEngineTest {
     }
 
     @Test
+    fun parsesSpokenPersianAmountsWithCurrencySuffix() {
+        val engine = VoiceConversationEngine()
+        engine.parse("ثبت کالا")
+        engine.acceptItemAnswer("دفتر")
+        engine.acceptItemAnswer("رد شو")
+        assertEquals("قیمت فروش را به ریال بگو.", engine.acceptItemAnswer("دویست و پنجاه هزار تومان"))
+        assertEquals(2_500_000L, engine.itemDraft!!.buyPrice)
+    }
+
+    @Test
+    fun parsesPersianWordQuantitiesAndUnits() {
+        val engine = VoiceConversationEngine()
+        engine.parse("فاکتور خرید")
+        engine.acceptAnswer("فروشنده")
+        engine.acceptAnswer("رد شو")
+        engine.acceptAnswer("دفتر")
+        assertEquals("قیمت هر واحد را به ریال بگو.", engine.acceptAnswer("دو عدد"))
+        assertEquals(2.0, engine.draft!!.quantity!!, 0.0001)
+    }
+
+    @Test
     fun invalidQuantityDoesNotAdvanceDraft() {
         val engine = VoiceConversationEngine()
         engine.parse("فاکتور خرید")
