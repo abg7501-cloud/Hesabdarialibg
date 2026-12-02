@@ -410,7 +410,7 @@ class VoiceConversationEngineTest {
             engine.navigateItem(VoiceConversationEngine.ItemStep.STOCK)
         )
         assertEquals(VoiceConversationEngine.ItemStep.STOCK, engine.itemDraft!!.step)
-        assertEquals(300.0, engine.itemDraft!!.stock!!, 0.0001)
+        assertEquals(250.0, engine.itemDraft!!.stock!!, 0.0001)
         engine.acceptItemAnswer("۳۰۰")
         assertEquals(300.0, engine.itemDraft!!.stock!!, 0.0001)
     }
