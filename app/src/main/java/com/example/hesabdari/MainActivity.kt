@@ -463,6 +463,8 @@ private fun home() {
     card("تعداد کالاها", sum("SELECT COUNT(*) FROM items").toString())
     card("تعداد مخاطبین", sum("SELECT COUNT(*) FROM contacts").toString())
     card("تعداد فاکتورها", sum("SELECT COUNT(*) FROM invoices").toString())
+    card("تعداد حساب‌های بانکی", sum("SELECT COUNT(*) FROM bank_accounts").toString())
+    card("موجودی مجموع بانک‌ها", sum("SELECT COALESCE(SUM(balance),0) FROM bank_accounts").toString() + " ریال")
     card(
         "موجودی کل انبار",
         sum("SELECT CAST(COALESCE(SUM(stock),0) AS INTEGER) FROM items").toString()
@@ -1252,6 +1254,7 @@ private fun invoiceHistory() {
         fun total(q:String)=d.rawQuery(q,null).use{if(it.moveToFirst())it.getLong(0) else 0L}
         val inc=total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد'")
         val exp=total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه'")
+        val bankBalance=total("SELECT COALESCE(SUM(balance),0) FROM bank_accounts")
         val buy=total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='خرید'")
         val sell=total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='فروش'")
         val cogs=total("SELECT COALESCE(SUM(cogs_total),0) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.kind='فروش'")
@@ -1259,6 +1262,7 @@ private fun invoiceHistory() {
         val net=gross+inc-exp
         body.addView(txt("💰 درآمدهای متفرقه: $inc ریال", 16, true))
 body.addView(txt("💸 هزینه‌های متفرقه: $exp ریال", 16, true))
+body.addView(txt("🏦 موجودی مجموع حساب‌های بانکی: $bankBalance ریال", 16, true))
 body.addView(txt("🛒 مجموع خرید کالا: $buy ریال", 16, true))
 body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
         body.addView(txt("بهای تمام‌شده کالای فروش‌رفته (میانگین موزون): $cogs ریال"))
@@ -1339,6 +1343,8 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             dump("چک","SELECT id,kind,party,due,amount,status FROM checks ORDER BY id"){listOf(it.getString(0),it.getString(1),it.getString(2),it.getString(3),it.getString(4),it.getString(5))}
             dump("قسط","SELECT id,title,title,due,amount,status FROM installments ORDER BY id"){listOf(it.getString(0),it.getString(1),"",it.getString(3),it.getString(4),it.getString(5))}
             dump("پرداخت قسط","SELECT id,installment_id,amount,paid_at FROM installment_payments ORDER BY id"){listOf(it.getString(0),"قسط #${it.getString(1)}","",it.getString(3),it.getString(2),"","")}
+            dump("حساب بانکی","SELECT id,bank_name,title,account_number,opening_balance,balance FROM bank_accounts ORDER BY title"){listOf(it.getString(0),it.getString(2),it.getString(1),it.getString(3) ?: "",it.getString(5),"افتتاحیه: ${it.getString(4)}")}
+            dump("گردش بانکی","SELECT id,account_id,kind,amount,description,party,created FROM bank_transactions ORDER BY id"){listOf(it.getString(0),"حساب #${it.getString(1)} - ${it.getString(2)}",it.getString(4) ?: "",it.getString(5) ?: "",it.getString(6),it.getString(3))}
         }
         toast("فایل CSV آماده شد؛ در Excel باز می‌شود")
     }
@@ -1351,9 +1357,10 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         val cogs=sum("SELECT COALESCE(SUM(cogs_total),0) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.kind='فروش'")
         val income=sum("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد'")
         val expense=sum("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه'")
+        val bankBalance=sum("SELECT COALESCE(SUM(balance),0) FROM bank_accounts")
         val doc=PdfDocument(); val page=doc.startPage(PdfDocument.PageInfo.Builder(595,842,1).create())
         val paint=TextPaint(Paint.ANTI_ALIAS_FLAG).apply{textSize=17f;color=android.graphics.Color.BLACK}
-        val lines=listOf("گزارش حسابداری", "تاریخ تهیه: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.US).format(java.util.Date())}","مجموع فروش: $sales ریال","مجموع خرید: $purchases ریال","بهای تمام‌شده کالای فروش‌رفته: $cogs ریال","سود ناخالص: ${sales-cogs} ریال","درآمد متفرقه: $income ریال","هزینه متفرقه: $expense ریال","نتیجه عملیاتی ساده: ${sales-cogs+income-expense} ریال","مبنای بهای تمام‌شده: میانگین موزون متحرک","این گزارش برای کنترل داخلی است و جایگزین اسناد قانونی نیست.")
+        val lines=listOf("گزارش حسابداری", "تاریخ تهیه: ${java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",java.util.Locale.US).format(java.util.Date())}","مجموع فروش: $sales ریال","مجموع خرید: $purchases ریال","بهای تمام‌شده کالای فروش‌رفته: $cogs ریال","سود ناخالص: ${sales-cogs} ریال","درآمد متفرقه: $income ریال","هزینه متفرقه: $expense ریال","موجودی مجموع حساب‌های بانکی: $bankBalance ریال","نتیجه عملیاتی ساده: ${sales-cogs+income-expense} ریال","مبنای بهای تمام‌شده: میانگین موزون متحرک","این گزارش برای کنترل داخلی است و جایگزین اسناد قانونی نیست.")
         var y=48
         for(line in lines) {
             val layout=StaticLayout.Builder.obtain(line,0,line.length,paint,505)
