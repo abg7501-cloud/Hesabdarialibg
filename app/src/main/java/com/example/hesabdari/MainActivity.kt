@@ -733,6 +733,23 @@ while (c.moveToNext()) {
 }
 
     /** Persists a single-item voice invoice after explicit confirmation. */
+    private fun showVoiceItemConfirmation() {
+        val d=voiceEngine.itemDraft ?: return
+        val name=d.name?.trim().orEmpty(); val buy=d.buyPrice; val sell=d.sellPrice; val stock=d.stock
+        if(name.isBlank()||buy==null||sell==null||stock==null) { assistantReply("اطلاعات کالا کامل نیست."); return }
+        val preview="نام: $name\nکد: ${d.code ?: "ندارد"}\nقیمت خرید: $buy ریال\nقیمت فروش: $sell ریال\nموجودی: $stock ${d.unit ?: "عدد"}"
+        AlertDialog.Builder(this).setTitle("تأیید ثبت کالا").setMessage(preview)
+            .setPositiveButton("تأیید و ذخیره") { _, _ ->
+                try {
+                    db.writableDatabase.execSQL("INSERT INTO items(name,code,buy,sell,stock,unit,avg_cost) VALUES(?,?,?,?,?,?,?)",
+                        arrayOf(name,d.code,buy,sell,stock,d.unit ?: "عدد",buy.toDouble()))
+                    voiceEngine.clear()
+                    assistantReply("کالای $name ثبت شد.")
+                    items()
+                } catch(e:Exception) { assistantReply("ثبت کالا انجام نشد: ${e.message ?: "خطای نامشخص"}") }
+            }.setNegativeButton("اصلاح",null).show()
+    }
+
     private fun saveVoiceInvoice(draft: VoiceConversationEngine.Draft) {
         val party = draft.customer?.trim().orEmpty()
         val itemName = draft.item?.trim().orEmpty()
@@ -1242,6 +1259,10 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             is VoiceConversationEngine.Command.StartInvoice -> {
                 assistantReply("نام مشتری یا فروشنده را بگو.")
             }
+            is VoiceConversationEngine.Command.StartItemRegistration -> {
+                items()
+                assistantReply("ثبت کالای جدید. " + voiceEngine.acceptItemAnswer(" "))
+            }
             is VoiceConversationEngine.Command.Open -> {
                 when (command.section) {
                     VoiceConversationEngine.Section.HOME -> home()
@@ -1263,12 +1284,18 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             is VoiceConversationEngine.Command.Previous -> assistantReply(voiceEngine.move(-1))
             is VoiceConversationEngine.Command.Navigate -> assistantReply(voiceEngine.navigate(command.step))
             is VoiceConversationEngine.Command.Answer -> {
-                if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
+                if (voiceEngine.itemDraft != null) {
+                    if(raw=="__ITEM_PROMPT__") assistantReply(voiceEngine.moveItem(0))
+                    else assistantReply(voiceEngine.acceptItemAnswer(raw))
+                    if(voiceEngine.itemDraft?.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
+                } else if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
                 else assistantReply("فرمان شناخته نشد: " + raw)
             }
             is VoiceConversationEngine.Command.Confirm -> {
+                val itemDraft=voiceEngine.itemDraft
                 val draft = voiceEngine.draft
-                if (draft == null || draft.step != VoiceConversationEngine.Step.CONFIRMATION) {
+                if(itemDraft!=null && itemDraft.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
+                else if (draft == null || draft.step != VoiceConversationEngine.Step.CONFIRMATION) {
                     assistantReply("پیش‌نویس آماده تأیید وجود ندارد.")
                 } else {
                     saveVoiceInvoice(draft)
