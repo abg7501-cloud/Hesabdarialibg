@@ -449,7 +449,7 @@ class VoiceConversationEngine {
         }
     }.joinToString("")
 
-    private fun parseDecimal(value: String): Double? {
+    internal fun parseDecimal(value: String): Double? {
         val cleaned = value.trim()
             .replace(Regex("[\\u200c\\u200d\\u200e\\u200f]"), " ")
             .replace(Regex("\\s*(عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن|دستگاه|لیتر|تن|شاخه|جعبه|رول)$"), "")
@@ -491,7 +491,7 @@ class VoiceConversationEngine {
         } catch (_: ArithmeticException) { return null }
     }
 
-    private fun parseNumber(value: String): Long? {
+    internal fun parseNumber(value: String): Long? {
         var cleaned = normalize(value)
             .replace(Regex("[\\u200c\\u200d\\u200e\\u200f]"), " ")
             .replace(Regex("[،؛:]"), " ")
