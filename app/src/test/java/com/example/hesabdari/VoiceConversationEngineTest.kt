@@ -390,5 +390,29 @@ class VoiceConversationEngineTest {
         assertEquals(VoiceConversationEngine.ItemStep.CONFIRMATION, engine.itemDraft!!.step)
     }
 
+
+    @Test
+    fun itemFieldsCanBeCorrectedWithNaturalCorrectionPhrases() {
+        val engine = VoiceConversationEngine()
+        engine.parse("ثبت کالا")
+        engine.acceptItemAnswer("دفتر")
+        engine.acceptItemAnswer("رد شو")
+        engine.acceptItemAnswer("۱۰۰")
+        engine.acceptItemAnswer("۱۵۰")
+        engine.acceptItemAnswer("۲۵۰")
+
+        assertEquals(
+            VoiceConversationEngine.Command.NavigateItem(VoiceConversationEngine.ItemStep.STOCK),
+            engine.parse("اصلاح موجودی")
+        )
+        assertEquals(
+            "موجودی اولیه را بگو؛ مثلاً ۲۵۰ یا دویست و پنجاه. اگر موجودی صفر است بگو صفر.",
+            engine.navigateItem(VoiceConversationEngine.ItemStep.STOCK)
+        )
+        assertEquals(VoiceConversationEngine.ItemStep.STOCK, engine.itemDraft!!.step)
+        assertEquals(300.0, engine.itemDraft!!.stock!!, 0.0001)
+        engine.acceptItemAnswer("۳۰۰")
+        assertEquals(300.0, engine.itemDraft!!.stock!!, 0.0001)
+    }
 }
 
