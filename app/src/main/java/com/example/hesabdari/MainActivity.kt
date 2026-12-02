@@ -265,6 +265,21 @@ override fun onCreate(savedInstanceState: Bundle?) {
     
 
 private fun formatGrouped(value: Long): String = String.format(Locale.US, "%,d", value)
+private fun normalizedNumericInput(value: String): String = value.trim().map { ch ->
+    when (ch) {
+        in '۰'..'۹' -> ('0'.code + (ch - '۰')).toChar()
+        in '٠'..'٩' -> ('0'.code + (ch - '٠')).toChar()
+        '٫' -> '.'
+        else -> ch
+    }
+}.joinToString("").replace(",", "").replace("٬", "").replace("،", "").replace(" ", "")
+
+private fun parseLongField(value: String): Long? =
+    normalizedNumericInput(value).toLongOrNull()
+
+private fun parseDoubleField(value: String): Double? =
+    normalizedNumericInput(value).toDoubleOrNull()
+
 
 private fun txt(
     s: String,
@@ -596,9 +611,9 @@ private fun home() {
             }
         }
         btn("افزودن کالا"){ask("کالای جدید",listOf("نام کالا","کد کالا","قیمت خرید به ریال","قیمت فروش به ریال","موجودی اولیه","واحد")){v->
-            val buy = v[2].toLongOrNull()
-            val sell = v[3].toLongOrNull()
-            val stock = v[4].toDoubleOrNull()
+            val buy = parseLongField(v[2])
+            val sell = parseLongField(v[3])
+            val stock = parseDoubleField(v[4])
             if (v[0].isBlank() || buy == null || sell == null || stock == null || buy < 0 || sell < 0 || !stock.isFinite() || stock < 0) {
                 toast("نام، قیمت‌ها و موجودی را با مقادیر معتبر و غیرمنفی وارد کنید")
                 return@ask
@@ -657,8 +672,8 @@ body.addView(
                             val fields=labels.mapIndexed{i,label->field(label).also{it.setText(current[i]);box.addView(it,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=8})}}
                             AlertDialog.Builder(this).setTitle("ویرایش کالا").setView(box).setPositiveButton("ذخیره"){_,_->
                                 val v=fields.map{it.text.toString().trim()}
-                                val b=v[2].replace(",","").toLongOrNull(); val sell=v[3].replace(",","").toLongOrNull()
-                                val stock=v[4].replace(",","").toDoubleOrNull()
+                                val b=parseLongField(v[2]); val sell=parseLongField(v[3])
+                                val stock=parseDoubleField(v[4])
                                 if(v[0].isBlank()||b==null||sell==null||stock==null||b<0||sell<0||!stock.isFinite()||stock<0){toast("نام، قیمت‌ها و موجودی باید معتبر و غیرمنفی باشند");return@setPositiveButton}
                                 try {
                                     db.writableDatabase.execSQL("UPDATE items SET name=?,code=?,buy=?,sell=?,stock=?,unit=? WHERE id=?",
