@@ -7,7 +7,7 @@ import java.util.Locale
 class VoiceConversationEngine {
     enum class Kind { SALE, PURCHASE }
     enum class Step { CUSTOMER, PHONE, ITEM, QUANTITY, PRICE, PAYMENT, DUE_DAYS, CONFIRMATION }
-    enum class Section { HOME, ITEMS, CONTACTS, SALES, PURCHASES, CASH, CHECKS, INSTALLMENTS, REPORTS, LEDGER }
+    enum class Section { HOME, ITEMS, CONTACTS, SALES, PURCHASES, CASH, CHECKS, INSTALLMENTS, REPORTS, LEDGER, TRIAL_BALANCE, ACCOUNTS, JOURNAL_ENTRIES }
 
     data class Draft(
         val kind: Kind,
@@ -100,6 +100,9 @@ class VoiceConversationEngine {
             t.contains("چک") -> Section.CHECKS
             t.contains("قسط") || t.contains("اقساط") -> Section.INSTALLMENTS
             t.contains("گزارش") -> Section.REPORTS
+            t.contains("تراز آزمایشی") || t == "تراز" -> Section.TRIAL_BALANCE
+            t.contains("سرفصل") || t.contains("فهرست حساب") || t.contains("حساب‌ها") -> Section.ACCOUNTS
+            t.contains("اسناد حسابداری") || t.contains("دفتر روزنامه") -> Section.JOURNAL_ENTRIES
             t.contains("دفتر حساب") || t.contains("دفتر کل") -> Section.LEDGER
             t.contains("فروش") -> Section.SALES
             t.contains("خرید") -> Section.PURCHASES
