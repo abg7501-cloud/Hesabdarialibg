@@ -1020,11 +1020,11 @@ private fun invoiceHistory() {
                     database.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(amount, destination.first))
                     database.execSQL(
                         "INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)",
-                        arrayOf(source.first, "انتقال", amount, values[3].ifBlank { "انتقال به \${values[1]}" }, values[1].trim())
+                        arrayOf(source.first, "انتقال", amount, values[3].ifBlank { "انتقال به ${values[1]}" }, values[1].trim())
                     )
                     database.execSQL(
                         "INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)",
-                        arrayOf(destination.first, "دریافت انتقال", amount, values[3].ifBlank { "انتقال از \${values[0]}" }, values[0].trim())
+                        arrayOf(destination.first, "دریافت انتقال", amount, values[3].ifBlank { "انتقال از ${values[0]}" }, values[0].trim())
                     )
                     database.setTransactionSuccessful()
                     toast("انتقال وجه ثبت شد")
@@ -1045,7 +1045,7 @@ private fun invoiceHistory() {
                 "SELECT account_number,balance,opening_balance FROM bank_accounts WHERE id=?",
                 arrayOf(id.toString())
             ).use { cur ->
-                if (cur.moveToFirst()) "شماره: \${cur.getString(0) ?: "ثبت نشده"} | موجودی: \${cur.getLong(1)} ریال | افتتاحیه: \${cur.getLong(2)} ریال" else ""
+                if (cur.moveToFirst()) "شماره: ${cur.getString(0) ?: "ثبت نشده"} | موجودی: ${cur.getLong(1)} ریال | افتتاحیه: ${cur.getLong(2)} ریال" else ""
             }
             body.addView(txt("🏦 $title — $bank\\n$details", 15, true))
             btn("گردش حساب: $title") { bankTransactions(id, title) }
@@ -1063,7 +1063,7 @@ private fun invoiceHistory() {
             if (!cur.moveToFirst()) body.addView(txt("تراکنشی ثبت نشده است"))
             else do {
                 body.addView(txt(
-                    "\${cur.getString(0)} | \${cur.getLong(1)} ریال\\n\${cur.getString(2) ?: ""}\\nطرف حساب: \${cur.getString(3) ?: "—"} | \${cur.getString(4)}",
+                    "${cur.getString(0)} | ${cur.getLong(1)} ریال\\n${cur.getString(2) ?: ""}\\nطرف حساب: ${cur.getString(3) ?: "—"} | ${cur.getString(4)}",
                     14
                 ))
             } while (cur.moveToNext())
