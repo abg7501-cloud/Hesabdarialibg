@@ -56,7 +56,8 @@ jobs:
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hesabdari-debug.keystore"
             echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hesabdari-debug.keystore" >> "$GITHUB_ENV"
           else
-            echo "Persistent signing key not configured; using temporary debug certificate."
+            echo "Missing ANDROID_KEYSTORE_BASE64. Refusing to publish an APK with a temporary certificate." >&2
+            exit 1
           fi
 
       - name: Run unit tests
