@@ -1715,7 +1715,24 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 when (command.section) {
                     VoiceConversationEngine.Section.HOME -> home()
                     VoiceConversationEngine.Section.ITEMS -> items()
-                    VoiceConversationEngine.Section.CONTACTS -> contacts()
+                    VoiceConversationEngine.Section.CONTACTS -> {
+                        contacts()
+                        val spokenIntent = voiceEngine.normalize(raw)
+                        if (spokenIntent.contains("افزودن مخاطب") || spokenIntent.contains("ثبت مخاطب") || spokenIntent.contains("مخاطب جدید")) {
+                            ask("ثبت مخاطب جدید", listOf("نام شخص یا شرکت", "شماره تماس", "نشانی", "نوع: مشتری / فروشنده / هر دو")) { values ->
+                                if (values[0].isBlank()) {
+                                    toast("نام مخاطب الزامی است")
+                                } else {
+                                    db.writableDatabase.execSQL(
+                                        "INSERT INTO contacts(name,phone,address,kind) VALUES(?,?,?,?)",
+                                        values.toTypedArray()
+                                    )
+                                    toast("مخاطب ثبت شد")
+                                    contacts()
+                                }
+                            }
+                        }
+                    }
                     VoiceConversationEngine.Section.SALES -> invoice("فروش")
                     VoiceConversationEngine.Section.PURCHASES -> invoice("خرید")
                     VoiceConversationEngine.Section.CASH -> cash()
@@ -1730,11 +1747,27 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 }
                 assistantReply("بخش موردنظر باز شد؛ فرمان بعدی را بگو.")
             }
-            is VoiceConversationEngine.Command.Next -> assistantReply(if (voiceEngine.bankDraft != null) voiceEngine.moveBank(1) else if (voiceEngine.itemDraft != null) voiceEngine.moveItem(1) else voiceEngine.move(1))
-            is VoiceConversationEngine.Command.Previous -> assistantReply(if (voiceEngine.bankDraft != null) voiceEngine.moveBank(-1) else if (voiceEngine.itemDraft != null) voiceEngine.moveItem(-1) else voiceEngine.move(-1))
+            is VoiceConversationEngine.Command.Next -> {
+                val reply = if (voiceEngine.bankDraft != null) voiceEngine.moveBank(1) else if (voiceEngine.itemDraft != null) voiceEngine.moveItem(1) else voiceEngine.move(1)
+                if (voiceEngine.bankDraft != null) bankAccounts() else if (voiceEngine.itemDraft != null) items()
+                assistantReply(reply)
+            }
+            is VoiceConversationEngine.Command.Previous -> {
+                val reply = if (voiceEngine.bankDraft != null) voiceEngine.moveBank(-1) else if (voiceEngine.itemDraft != null) voiceEngine.moveItem(-1) else voiceEngine.move(-1)
+                if (voiceEngine.bankDraft != null) bankAccounts() else if (voiceEngine.itemDraft != null) items()
+                assistantReply(reply)
+            }
             is VoiceConversationEngine.Command.Navigate -> assistantReply(voiceEngine.navigate(command.step))
-            is VoiceConversationEngine.Command.NavigateItem -> assistantReply(voiceEngine.navigateItem(command.step))
-            is VoiceConversationEngine.Command.NavigateBank -> assistantReply(voiceEngine.navigateBank(command.step))
+            is VoiceConversationEngine.Command.NavigateItem -> {
+                val reply = voiceEngine.navigateItem(command.step)
+                items()
+                assistantReply(reply)
+            }
+            is VoiceConversationEngine.Command.NavigateBank -> {
+                val reply = voiceEngine.navigateBank(command.step)
+                bankAccounts()
+                assistantReply(reply)
+            }
             is VoiceConversationEngine.Command.Answer -> {
                 if (voiceEngine.bankDraft != null) {
                     val reply = voiceEngine.acceptBankAnswer(raw)
