@@ -33,11 +33,11 @@ import android.util.Base64
 import android.view.*
 import android.widget.*
 
-class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 3) {
+class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 4) {
     override fun onCreate(d: SQLiteDatabase) {
         d.execSQL("CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT,address TEXT,kind TEXT)")
         d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد')")
-        d.execSQL("CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP)")
+        d.execSQL("CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP,payment_method TEXT NOT NULL DEFAULT 'نامشخص',due_days INTEGER)")
         d.execSQL("CREATE TABLE invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER,item_id INTEGER,item_name TEXT,qty REAL,price INTEGER,line_total INTEGER)")
         d.execSQL("CREATE TABLE cash(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,title TEXT,party TEXT,amount INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP)")
         d.execSQL("CREATE TABLE checks(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,number TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'در انتظار')")
@@ -52,6 +52,10 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 3) {
             d.execSQL("CREATE TABLE IF NOT EXISTS invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER,item_id INTEGER,item_name TEXT,qty REAL,price INTEGER,line_total INTEGER)")
             d.execSQL("CREATE TABLE IF NOT EXISTS checks(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,number TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'در انتظار')")
             d.execSQL("CREATE TABLE IF NOT EXISTS installments(id INTEGER PRIMARY KEY AUTOINCREMENT,title TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'باز')")
+        }
+        if (old < 4) {
+            d.execSQL("ALTER TABLE invoices ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'نامشخص'")
+            d.execSQL("ALTER TABLE invoices ADD COLUMN due_days INTEGER")
         }
         if (old < 3) {
             d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
@@ -727,6 +731,84 @@ while (c.moveToNext()) {
 }
 }
 
+    /** Persists a single-item voice invoice after explicit confirmation. */
+    private fun saveVoiceInvoice(draft: VoiceConversationEngine.Draft) {
+        val party = draft.customer?.trim().orEmpty()
+        val itemName = draft.item?.trim().orEmpty()
+        val qty = draft.quantity
+        val price = draft.unitPrice
+        val total = draft.total()
+        if (party.isBlank() || itemName.isBlank() || qty == null || price == null || total == null) {
+            assistantReply("اطلاعات پیش‌نویس کامل یا معتبر نیست؛ فاکتور ثبت نشد.")
+            return
+        }
+        val kind = if (draft.kind == VoiceConversationEngine.Kind.SALE) "فروش" else "خرید"
+        val d = db.writableDatabase
+        val matches = mutableListOf<Triple<Long, String, Pair<Double, Double>>>()
+        d.rawQuery("SELECT id,name,stock,avg_cost FROM items ORDER BY name", null).use { c ->
+            while (c.moveToNext()) {
+                val name = c.getString(1)
+                if (voiceEngine.normalize(name) == voiceEngine.normalize(itemName)) {
+                    matches.add(Triple(c.getLong(0), name, Pair(c.getDouble(2), c.getDouble(3))))
+                }
+            }
+        }
+        if (matches.size != 1) {
+            assistantReply(if (matches.isEmpty()) "کالای «$itemName» در فهرست کالاها پیدا نشد؛ فاکتور ثبت نشد."
+                else "نام کالا تکراری است؛ فاکتور را از فرم معمولی ثبت کن.")
+            return
+        }
+        val item = matches.single()
+        if (kind == "فروش" && qty > item.third.first) {
+            assistantReply("موجودی ${item.second} کافی نیست؛ موجودی فعلی ${item.third.first} است.")
+            return
+        }
+        val payment = draft.payment ?: "نامشخص"
+        val dueText = draft.dueDays?.let { "، مهلت $it روز" } ?: ""
+        val preview = "نوع: فاکتور $kind\\nطرف حساب: $party\\nکالا: ${item.second}\\nتعداد: $qty\\nقیمت واحد: $price ریال\\nجمع: $total ریال\\nپرداخت: $payment$dueText\\n\\nبا تأیید شما فاکتور در پایگاه داده ثبت و موجودی کالا به‌روزرسانی می‌شود."
+        AlertDialog.Builder(this).setTitle("تأیید نهایی فاکتور صوتی").setMessage(preview)
+            .setPositiveButton("تأیید و ثبت") { _, _ ->
+                d.beginTransaction()
+                try {
+                    val current = d.rawQuery("SELECT stock,avg_cost FROM items WHERE id=?", arrayOf(item.first.toString())).use { c ->
+                        if (c.moveToFirst()) Pair(c.getDouble(0), c.getDouble(1))
+                        else throw IllegalStateException("کالا دیگر در دسترس نیست")
+                    }
+                    if (kind == "فروش" && qty > current.first) throw IllegalStateException("موجودی کالا کافی نیست")
+                    val header = android.content.ContentValues().apply {
+                        put("kind", kind); put("party", party); put("total", total); put("payment_method", payment)
+                        if (draft.dueDays != null) put("due_days", draft.dueDays)
+                    }
+                    val invoiceId = d.insertOrThrow("invoices", null, header)
+                    val unitCost = if (kind == "فروش") current.second.toLong().coerceAtLeast(0L) else price
+                    val cogs = if (kind == "فروش") BigDecimal.valueOf(qty).multiply(BigDecimal.valueOf(unitCost))
+                        .setScale(0, RoundingMode.HALF_UP).longValueExact() else 0L
+                    val line = android.content.ContentValues().apply {
+                        put("invoice_id", invoiceId); put("item_id", item.first); put("item_name", item.second)
+                        put("qty", qty); put("price", price); put("line_total", total)
+                        put("unit_cost", unitCost); put("cogs_total", cogs)
+                    }
+                    d.insertOrThrow("invoice_lines", null, line)
+                    if (kind == "خرید") {
+                        val newStock = current.first + qty
+                        val newAverage = if (newStock > 0.0) ((current.first * current.second) + (qty * price.toDouble())) / newStock else price.toDouble()
+                        d.execSQL("UPDATE items SET stock=?,avg_cost=? WHERE id=?", arrayOf(newStock, newAverage, item.first))
+                    } else {
+                        val changed = d.compileStatement("UPDATE items SET stock=stock-? WHERE id=? AND stock>=?").run {
+                            bindDouble(1, qty); bindLong(2, item.first); bindDouble(3, qty); executeUpdateDelete()
+                        }
+                        if (changed != 1) throw IllegalStateException("موجودی کالا تغییر کرده و کافی نیست")
+                    }
+                    d.setTransactionSuccessful()
+                    voiceEngine.clear()
+                    assistantReply("فاکتور $kind شماره $invoiceId با مبلغ $total ریال ثبت شد.")
+                    home()
+                } catch (e: Exception) {
+                    assistantReply("ثبت فاکتور انجام نشد: " + (e.message ?: "خطای نامشخص"))
+                } finally { d.endTransaction() }
+            }.setNegativeButton("بازگشت و اصلاح", null).show()
+    }
+
 private fun invoiceHistory() {
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
         rows("SELECT id,kind,COALESCE(party,''),total,created FROM invoices ORDER BY id DESC") {
@@ -1154,12 +1236,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             }
             is VoiceConversationEngine.Command.Cancel -> assistantReply("مکالمه لغو شد.")
             is VoiceConversationEngine.Command.StartInvoice -> {
-                val kind = if (command.kind == VoiceConversationEngine.Kind.SALE) "فروش" else "خرید"
-                // This app already has a validated invoice flow with stock and cost accounting.
-                // Route voice navigation into that real form instead of keeping a disconnected draft.
-                voiceEngine.clear()
-                assistantReply("فرم فاکتور " + kind + " باز می‌شود؛ برای ورود گفتاری از میکروفون کنار هر کادر استفاده کن.")
-                invoice(kind)
+                assistantReply("نام مشتری یا فروشنده را بگو.")
             }
             is VoiceConversationEngine.Command.Open -> {
                 when (command.section) {
@@ -1179,7 +1256,14 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
                 else assistantReply("فرمان شناخته نشد: " + raw)
             }
-            is VoiceConversationEngine.Command.Confirm -> assistantReply("این پیش‌نویس هنوز در حساب‌ها ثبت نشده است؛ ثبت نهایی باید از فرم فاکتور انجام شود.")
+            is VoiceConversationEngine.Command.Confirm -> {
+                val draft = voiceEngine.draft
+                if (draft == null || draft.step != VoiceConversationEngine.Step.CONFIRMATION) {
+                    assistantReply("پیش‌نویس آماده تأیید وجود ندارد.")
+                } else {
+                    saveVoiceInvoice(draft)
+                }
+            }
             is VoiceConversationEngine.Command.Unknown -> assistantReply("متوجه نشدم؛ دوباره بگو.")
         }
     }
