@@ -697,8 +697,8 @@ body.addView(
                         val current=db.readableDatabase.rawQuery("SELECT name,code,buy,sell,stock,unit FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())listOf(c.getString(0),c.getString(1)?:"",formatGrouped(c.getLong(2)),formatGrouped(c.getLong(3)),java.text.DecimalFormat("#,##0.###").format(c.getDouble(4)),c.getString(5)?:"عدد") else emptyList()}
                         if(current.size==6) {
                             val box=LinearLayout(this).apply{orientation=1;setPadding(18,4,18,4)}
-                            val labels=listOf("نام","کد","قیمت خرید (ریال)","قیمت فروش (ریال)","موجودی","واحد")
-                            val fields=labels.mapIndexed{i,label->field(label).also{it.setText(current[i]);box.addView(it,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=8})}}
+                            val labels=listOf("نام","کد","قیمت خرید (ریال)","قیمت فروش (ریال)","موجودی فعلی (فقط‌خواندنی؛ تغییر موجودی باید با گردش انبار ثبت شود)","واحد")
+                            val fields=labels.mapIndexed{i,label->field(label).also{it.setText(current[i]);if(i==4){it.isEnabled=false;it.isFocusable=false;it.isClickable=false};box.addView(it,LinearLayout.LayoutParams(-1,-2).apply{bottomMargin=8})}}
                             // Keep all six fields reachable on smaller screens and when the keyboard is open.
                             val editScroll=ScrollView(this).apply {
                                 isFillViewport=true
@@ -714,9 +714,8 @@ body.addView(
                                 editDialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                                     val v=fields.map{it.text.toString().trim()}
                                     val b=parseLongField(v[2]); val sell=parseLongField(v[3])
-                                    val stock=parseDoubleField(v[4])
-                                    if(v[0].isBlank()||b==null||sell==null||stock==null||b<0||sell<0||!stock.isFinite()||stock<0){
-                                        toast("نام، قیمت‌ها و موجودی باید معتبر و غیرمنفی باشند")
+                                    if(v[0].isBlank()||b==null||sell==null||b<0||sell<0){
+                                        toast("نام و قیمت‌های کالا باید معتبر و غیرمنفی باشند")
                                         return@setOnClickListener
                                     }
                                     val itemName = v[0].trim()
@@ -731,8 +730,8 @@ body.addView(
                                     }
                                     try {
                                         db.writableDatabase.execSQL(
-                                            "UPDATE items SET name=?,code=?,buy=?,sell=?,stock=?,unit=? WHERE id=?",
-                                            arrayOf(itemName,itemCode.ifBlank { null },b,sell,stock,v[5].ifBlank{"عدد"},id)
+                                            "UPDATE items SET name=?,code=?,buy=?,sell=?,unit=? WHERE id=?",
+                                            arrayOf(itemName,itemCode.ifBlank { null },b,sell,v[5].ifBlank{"عدد"},id)
                                         )
                                         toast("اطلاعات کالا ویرایش شد")
                                         editDialog.dismiss()
