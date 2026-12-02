@@ -737,6 +737,11 @@ while (c.moveToNext()) {
         val d=voiceEngine.itemDraft ?: return
         val name=d.name?.trim().orEmpty(); val buy=d.buyPrice; val sell=d.sellPrice; val stock=d.stock
         if(name.isBlank()||buy==null||sell==null||stock==null) { assistantReply("اطلاعات کالا کامل نیست."); return }
+        val duplicate=db.readableDatabase.rawQuery(
+            "SELECT name FROM items WHERE lower(trim(name))=lower(trim(?)) OR (? IS NOT NULL AND trim(?)<>'' AND trim(code)=trim(?)) LIMIT 1",
+            arrayOf(name,d.code,d.code,d.code)
+        ).use { it.moveToFirst() }
+        if(duplicate) { assistantReply("کالایی با همین نام یا کد از قبل وجود دارد؛ اطلاعات را اصلاح کن."); return }
         val preview="نام: $name\nکد: ${d.code ?: "ندارد"}\nقیمت خرید: $buy ریال\nقیمت فروش: $sell ریال\nموجودی: $stock ${d.unit ?: "عدد"}"
         AlertDialog.Builder(this).setTitle("تأیید ثبت کالا").setMessage(preview)
             .setPositiveButton("تأیید و ذخیره") { _, _ ->
