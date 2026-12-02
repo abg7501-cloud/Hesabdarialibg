@@ -309,6 +309,15 @@ class VoiceConversationEngineTest {
     }
 
 
+
+    @Test
+    fun parsesAttachedCurrencySuffixAndGroupedDecimalQuantities() {
+        val engine = VoiceConversationEngine()
+        assertEquals(2_500_000L, engine.parseNumber("۲۵۰۰۰۰تومان"))
+        assertEquals(1_250.0, engine.parseDecimal("۱٬۲۵۰عدد")!!, 0.0001)
+        assertEquals(2.5, engine.parseDecimal("۲٫۵کیلو")!!, 0.0001)
+    }
+
     @Test
     fun itemStockAcceptsNumberWithAttachedUnitSuffix() {
         val engine = VoiceConversationEngine()
