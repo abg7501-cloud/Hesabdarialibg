@@ -43,6 +43,28 @@ class VoiceConversationEngineTest {
     }
 
     @Test
+    fun parsesBankOpeningBalanceWithSpokenTomanAmount() {
+        val engine = VoiceConversationEngine()
+        engine.parse("ثبت حساب بانکی")
+        engine.acceptBankAnswer("ملت")
+        engine.acceptBankAnswer("حساب اصلی")
+        engine.acceptBankAnswer("رد شو")
+        val preview = engine.acceptBankAnswer("یک میلیون و دویست هزار تومان")
+        org.junit.Assert.assertTrue(preview.contains("12000000 ریال"))
+        assertEquals(12_000_000L, engine.bankDraft!!.openingBalance)
+    }
+
+    @Test
+    fun parsesAttachedPersianConjunctionInSpokenNumber() {
+        val engine = VoiceConversationEngine()
+        engine.parse("ثبت کالا")
+        engine.acceptItemAnswer("دفتر")
+        engine.acceptItemAnswer("رد شو")
+        engine.acceptItemAnswer("دویست‌وپنجاه‌هزار")
+        assertEquals(250_000L, engine.itemDraft!!.buyPrice)
+    }
+
+    @Test
     fun parsesPersianWordQuantitiesAndUnits() {
         val engine = VoiceConversationEngine()
         engine.parse("فاکتور خرید")
