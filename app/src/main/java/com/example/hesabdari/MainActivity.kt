@@ -241,8 +241,12 @@ override fun onCreate(savedInstanceState: Bundle?) {
     systemTts = TextToSpeech(this) { status ->
         if (status == TextToSpeech.SUCCESS) {
             try {
-                val languageStatus = systemTts?.setLanguage(Locale("fa", "IR")) ?: TextToSpeech.LANG_NOT_SUPPORTED
-                persianTtsReady = languageStatus >= TextToSpeech.LANG_AVAILABLE
+                systemTts?.setLanguage(Locale("fa", "IR"))
+                val offlinePersianVoice = systemTts?.voices
+                    ?.filter { it.locale.language == "fa" && !it.isNetworkConnectionRequired }
+                    ?.maxByOrNull { it.quality }
+                persianTtsReady = offlinePersianVoice != null
+                if (offlinePersianVoice != null) systemTts?.voice = offlinePersianVoice
                 systemTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) = Unit
                     override fun onDone(utteranceId: String?) { voiceHandler.post { resumeHandsFreeAfterReply() } }
