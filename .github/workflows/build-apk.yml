@@ -30,6 +30,8 @@ jobs:
           curl -L --fail --retry 3 "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip" -o /tmp/vosk-fa.zip
           unzip -q /tmp/vosk-fa.zip -d /tmp/vosk-fa
           mv /tmp/vosk-fa/vosk-model-small-fa-0.42 app/src/main/assets/model-fa
+          # Vosk Android StorageService requires this model marker during asset unpacking.
+          printf 'vosk-model-small-fa-0.42\n' > app/src/main/assets/model-fa/uuid
           rm /tmp/vosk-fa.zip
 
       - name: Set up Python for ONNX model preparation
