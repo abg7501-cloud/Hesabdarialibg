@@ -650,7 +650,7 @@ private fun home() {
         val itemRows=mutableListOf<Pair<Long,String>>()
         db.readableDatabase.rawQuery("SELECT id,name FROM items ORDER BY name",null).use{c->while(c.moveToNext())itemRows.add(Pair(c.getLong(0),c.getString(1)))}
         for ((id,name) in itemRows) {
-            val details=db.readableDatabase.rawQuery("SELECT code,buy,sell,stock,unit,avg_cost FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())"کد $id | $name | موجودی ${java.text.DecimalFormat("#,##0.###").format(c.getDouble(3))} ${c.getString(4)} | خرید ${formatGrouped(c.getLong(1))} ریال | فروش ${formatGrouped(c.getLong(2))} ریال | میانگین بهای تمام‌شده ${formatGrouped(c.getDouble(5).toLong())} ریال" else name}
+            val details=db.readableDatabase.rawQuery("SELECT code,buy,sell,stock,unit,avg_cost FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())"کد ${c.getString(0)?.takeIf { it.isNotBlank() } ?: "ندارد"} | شناسه $id | $name | موجودی ${java.text.DecimalFormat("#,##0.###").format(c.getDouble(3))} ${c.getString(4)} | خرید ${formatGrouped(c.getLong(1))} ریال | فروش ${formatGrouped(c.getLong(2))} ریال | میانگین بهای تمام‌شده ${formatGrouped(c.getDouble(5).toLong())} ریال" else name}
             
 val itemCard = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
