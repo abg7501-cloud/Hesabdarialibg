@@ -103,7 +103,7 @@ class VoiceConversationEngine {
         // Explicit cancellation and dashboard phrases take priority over field-answer routing.
         if (listOf(
                 "لغو", "لغو کن", "انصراف", "انصراف بده", "بی خیال", "لغو ثبت",
-                "متوقف شو و برگرد", "متوقف شو", "متوقف کن", "پایان ثبت",
+                "متوقف شو و برگرد", "پایان ثبت",
                 "برگرد خانه", "برو خانه", "صفحه اصلی", "صفحهٔ اصلی",
                 "بازگشت به صفحه اصلی", "برگرد صفحه اول", "برو صفحه اصلی"
             ).any { t == it || t.contains(it) }) {
