@@ -756,9 +756,19 @@ body.addView(
                                 .setNegativeButton("انصراف",null)
                                 .setPositiveButton("حذف") { _, _ ->
                                     try {
-                                        val deleted=db.writableDatabase.delete("items","id=?",arrayOf(id.toString()))
-                                        if(deleted>0) toast("کالا حذف شد") else toast("کالا پیدا نشد یا قبلاً حذف شده است")
-                                        items()
+                                        // Recheck stock and invoice history atomically at deletion time;
+                                        // the item may have been used after the confirmation dialog opened.
+                                        val deleted=db.writableDatabase.delete(
+                                            "items",
+                                            "id=? AND stock=0 AND NOT EXISTS (SELECT 1 FROM invoice_lines WHERE invoice_lines.item_id=items.id)",
+                                            arrayOf(id.toString())
+                                        )
+                                        if(deleted>0) {
+                                            toast("کالا حذف شد")
+                                            items()
+                                        } else {
+                                            toast("حذف انجام نشد؛ کالا موجودی یا سابقهٔ فاکتور دارد یا دیگر وجود ندارد")
+                                        }
                                     } catch(e:Exception) {
                                         toast("حذف انجام نشد: ${e.message ?: "خطای نامشخص"}")
                                     }
