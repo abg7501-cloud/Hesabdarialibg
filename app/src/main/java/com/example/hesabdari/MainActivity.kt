@@ -297,7 +297,7 @@ private fun btn(s: String, f: () -> Unit) {
         } else {
             false
         }
-    }
+        }
 
     setOnLongClickListener {
         startVoiceInput(this)
