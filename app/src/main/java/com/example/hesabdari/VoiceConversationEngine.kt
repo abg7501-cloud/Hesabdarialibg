@@ -159,7 +159,10 @@ class VoiceConversationEngine {
                 if (step != null) return Command.Navigate(step)
             }
         }
-        // While a dialogue is active, unrelated words must never switch screens or replace the draft.\n        if (bankDraft != null || itemDraft != null || draft != null) return Command.Unknown\n\n        if (t.contains("فاکتور فروش") || t.contains("فروش جدید")) {
+        // While a dialogue is active, unrelated words must never switch screens or replace the draft.
+        if (bankDraft != null || itemDraft != null || draft != null) return Command.Unknown
+
+        if (t.contains("فاکتور فروش") || t.contains("فروش جدید")) {
             draft = Draft(Kind.SALE); return Command.StartInvoice(Kind.SALE)
         }
         if (t.contains("فاکتور خرید") || t.contains("خرید جدید")) {
