@@ -35,6 +35,9 @@ class VoiceConversationEngine {
         data class Open(val section: Section) : Command()
         data class StartInvoice(val kind: Kind) : Command()
         data class Answer(val text: String) : Command()
+        data class Navigate(val step: Step) : Command()
+        object Next : Command()
+        object Previous : Command()
         object StopSpeaking : Command()
         object Confirm : Command()
         object Cancel : Command()
@@ -65,6 +68,25 @@ class VoiceConversationEngine {
         if (listOf("صبر کن", "بس کن", "ساکت شو", "قطع کن").any { t.contains(it) }) return Command.StopSpeaking
         if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
         if (t in listOf("لغو", "انصراف", "بی خیال")) { draft = null; return Command.Cancel }
+        if (draft != null) {
+            if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) return Command.Next
+            if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) return Command.Previous
+            if (t.startsWith("برو ") || t.startsWith("برو به ")) {
+                val target = t.removePrefix("برو به ").removePrefix("برو ").trim()
+                val step = when {
+                    target.contains("مشتری") || target.contains("خریدار") || target.contains("فروشنده") -> Step.CUSTOMER
+                    target.contains("تلفن") || target.contains("شماره") -> Step.PHONE
+                    target.contains("کالا") || target.contains("محصول") || target.contains("نام") -> Step.ITEM
+                    target.contains("تعداد") || target.contains("مقدار") -> Step.QUANTITY
+                    target.contains("قیمت") || target.contains("مبلغ") || target.contains("نرخ") -> Step.PRICE
+                    target.contains("پرداخت") || target.contains("نقد") || target.contains("اعتبار") -> Step.PAYMENT
+                    target.contains("مهلت") || target.contains("روز") -> Step.DUE_DAYS
+                    target.contains("تأیید") || target.contains("تایید") || target.contains("ثبت") -> Step.CONFIRMATION
+                    else -> null
+                }
+                if (step != null) return Command.Navigate(step)
+            }
+        }
         if (t.contains("فاکتور فروش") || t.contains("فروش جدید")) {
             draft = Draft(Kind.SALE); return Command.StartInvoice(Kind.SALE)
         }
@@ -142,6 +164,33 @@ class VoiceConversationEngine {
 
     fun clear() { draft = null }
 
+    fun navigate(step: Step): String {
+        val d = draft ?: return "فرم گفت‌وگویی فعالی وجود ندارد."
+        if (step == Step.DUE_DAYS && d.payment != "اعتباری") return "برای پرداخت نقدی، مهلت لازم نیست."
+        d.step = step
+        return promptFor(step)
+    }
+
+    fun move(delta: Int): String {
+        val d = draft ?: return "فرم گفت‌وگویی فعالی وجود ندارد."
+        val order = if (d.payment == "اعتباری") Step.values().toList() else Step.values().toList() - Step.DUE_DAYS
+        val index = order.indexOf(d.step).coerceAtLeast(0)
+        val next = (index + delta).coerceIn(0, order.lastIndex)
+        d.step = order[next]
+        return promptFor(d.step)
+    }
+
+    private fun promptFor(step: Step): String = when (step) {
+        Step.CUSTOMER -> "نام مشتری یا فروشنده را بگو."
+        Step.PHONE -> "شماره تماس را بگو؛ یا بگو رد شو."
+        Step.ITEM -> "نام کالا را بگو."
+        Step.QUANTITY -> "تعداد یا مقدار کالا را بگو."
+        Step.PRICE -> "قیمت هر واحد را به ریال بگو."
+        Step.PAYMENT -> "پرداخت نقدی است یا اعتباری؟"
+        Step.DUE_DAYS -> "چند روز مهلت پرداخت دارد؟"
+        Step.CONFIRMATION -> "اطلاعات آمادهٔ بررسی است؛ برای ثبت نهایی تأیید لازم است."
+    }
+
     private fun asciiDigits(value: String): String = normalize(value).map {
         when (it) {
             in '۰'..'۹' -> ('0'.code + (it - '۰')).toChar()
@@ -158,6 +207,33 @@ class VoiceConversationEngine {
             .replace(" ", "")
         if (!digits.matches(Regex("[0-9]+(?:\\.[0-9]{1,3})?"))) return null
         return digits.toDoubleOrNull()
+    }
+
+    private fun parsePersianNumberWords(value: String): Long? {
+        val units = mapOf("صفر" to 0L, "یک" to 1L, "یه" to 1L, "دو" to 2L, "سه" to 3L, "چهار" to 4L, "پنج" to 5L, "شش" to 6L, "شیش" to 6L, "هفت" to 7L, "هشت" to 8L, "نه" to 9L)
+        val teens = mapOf("ده" to 10L, "یازده" to 11L, "دوازده" to 12L, "سیزده" to 13L, "چهارده" to 14L, "پانزده" to 15L, "شانزده" to 16L, "هفده" to 17L, "هجده" to 18L, "نوزده" to 19L)
+        val tens = mapOf("بیست" to 20L, "سی" to 30L, "چهل" to 40L, "پنجاه" to 50L, "شصت" to 60L, "هفتاد" to 70L, "هشتاد" to 80L, "نود" to 90L)
+        val hundreds = mapOf("صد" to 100L, "یکصد" to 100L, "دویست" to 200L, "سیصد" to 300L, "چهارصد" to 400L, "پانصد" to 500L, "ششصد" to 600L, "هفتصد" to 700L, "هشتصد" to 800L, "نهصد" to 900L)
+        val scales = mapOf("هزار" to 1_000L, "میلیون" to 1_000_000L, "میلیارد" to 1_000_000_000L)
+        val words = value.replace(" و ", " ").split(Regex("\\s+")).filter { it.isNotBlank() }
+        if (words.isEmpty()) return null
+        var total = 0L
+        var group = 0L
+        try {
+            for (word in words) {
+                val n = units[word] ?: teens[word] ?: tens[word] ?: hundreds[word]
+                if (n != null) group = Math.addExact(group, n)
+                else {
+                    val scale = scales[word] ?: return null
+                    if (scale == 1_000L) group = Math.multiplyExact(group.coerceAtLeast(1L), scale)
+                    else {
+                        total = Math.addExact(total, Math.multiplyExact(group.coerceAtLeast(1L), scale))
+                        group = 0L
+                    }
+                }
+            }
+            return Math.addExact(total, group)
+        } catch (_: ArithmeticException) { return null }
     }
 
     private fun parseNumber(value: String): Long? {
