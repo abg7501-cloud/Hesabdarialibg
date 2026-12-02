@@ -9,7 +9,7 @@ class VoiceConversationEngine {
     enum class Step { CUSTOMER, PHONE, ITEM, QUANTITY, PRICE, PAYMENT, DUE_DAYS, CONFIRMATION }
     enum class ItemStep { NAME, CODE, BUY_PRICE, SELL_PRICE, STOCK, UNIT, CONFIRMATION }
     data class ItemDraft(var name:String?=null, var code:String?=null, var buyPrice:Long?=null, var sellPrice:Long?=null, var stock:Double?=null, var unit:String?=null, var step:ItemStep=ItemStep.NAME)
-    enum class Section { HOME, ITEMS, CONTACTS, SALES, PURCHASES, CASH, CHECKS, INSTALLMENTS, REPORTS, LEDGER, TRIAL_BALANCE, ACCOUNTS, JOURNAL_ENTRIES }
+    enum class Section { HOME, ITEMS, CONTACTS, SALES, PURCHASES, CASH, CHECKS, INSTALLMENTS, BANKS, REPORTS, LEDGER, TRIAL_BALANCE, ACCOUNTS, JOURNAL_ENTRIES }
 
     data class Draft(
         val kind: Kind,
@@ -120,6 +120,7 @@ class VoiceConversationEngine {
             draft = Draft(Kind.PURCHASE); return Command.StartInvoice(Kind.PURCHASE)
         }
         val section = when {
+            t.contains("حساب بانکی") || t.contains("بانک‌ها") || t.contains("بانک ها") || t.contains("بانک") || t.contains("انتقال وجه") || t.contains("واریز بانکی") || t.contains("برداشت بانکی") -> Section.BANKS
             t.contains("کالا") || t.contains("انبار") -> Section.ITEMS
             t.contains("مشتری") || t.contains("مخاطب") || t.contains("طرف حساب") -> Section.CONTACTS
             t.contains("درآمد") || t.contains("هزینه") || t.contains("دریافت") || t.contains("پرداخت") -> Section.CASH
