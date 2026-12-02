@@ -1146,7 +1146,11 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             is VoiceConversationEngine.Command.Cancel -> toast("مکالمه لغو شد.")
             is VoiceConversationEngine.Command.StartInvoice -> {
                 val kind = if (command.kind == VoiceConversationEngine.Kind.SALE) "فروش" else "خرید"
-                toast("پیش‌نویس فاکتور " + kind + " شروع شد. نام مشتری یا طرف حساب را بگو.")
+                // This app already has a validated invoice flow with stock and cost accounting.
+                // Route voice navigation into that real form instead of keeping a disconnected draft.
+                voiceEngine.clear()
+                toast("فرم فاکتور " + kind + " باز می‌شود؛ برای ورود گفتاری از میکروفون کنار هر کادر استفاده کن.")
+                invoice(kind)
             }
             is VoiceConversationEngine.Command.Open -> {
                 when (command.section) {
