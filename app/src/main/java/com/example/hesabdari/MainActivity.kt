@@ -1494,6 +1494,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                     VoiceConversationEngine.Section.SALES -> invoice("فروش")
                     VoiceConversationEngine.Section.PURCHASES -> invoice("خرید")
                     VoiceConversationEngine.Section.CASH -> cash()
+                    VoiceConversationEngine.Section.BANKS -> bankAccounts()
                     VoiceConversationEngine.Section.CHECKS -> checks()
                     VoiceConversationEngine.Section.INSTALLMENTS -> installments()
                     VoiceConversationEngine.Section.REPORTS -> reports()
