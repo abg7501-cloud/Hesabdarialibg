@@ -582,11 +582,15 @@ private fun home() {
                 "واحد" to (d.unit ?: "")
             ), current) {
                 voiceEngine.cancelActiveWorkflow()
-                handsFreeEnabled = false
-                updateHandsFreeButton()
+                val keepHandsFree = handsFreeEnabled
                 offlineSpeech.stopListening()
                 systemTts?.stop()
                 home()
+                if (keepHandsFree) {
+                    handsFreeEnabled = true
+                    updateHandsFreeButton()
+                    voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 300L)
+                }
             }
         }
         btn("افزودن کالا"){ask("کالای جدید",listOf("نام کالا","کد کالا","قیمت خرید به ریال","قیمت فروش به ریال","موجودی اولیه","واحد")){v->
@@ -680,11 +684,15 @@ body.addView(
                 "نشانی" to (d.address ?: ""), "نوع" to (d.kind ?: "")
             ), current) {
                 voiceEngine.cancelActiveWorkflow()
-                handsFreeEnabled = false
-                updateHandsFreeButton()
+                val keepHandsFree = handsFreeEnabled
                 offlineSpeech.stopListening()
                 systemTts?.stop()
                 home()
+                if (keepHandsFree) {
+                    handsFreeEnabled = true
+                    updateHandsFreeButton()
+                    voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 300L)
+                }
             }
         }
         btn("افزودن مخاطب"){ask("مخاطب جدید",listOf("نام شخص یا شرکت","شماره تماس","نشانی","نوع: مشتری / فروشنده / هر دو")){v->
@@ -1138,11 +1146,15 @@ private fun invoiceHistory() {
                 "مبلغ" to (d.amount?.toString() ?: ""), "شرح" to (d.description ?: "")
             ), current) {
                 voiceEngine.cancelActiveWorkflow()
-                handsFreeEnabled = false
-                updateHandsFreeButton()
+                val keepHandsFree = handsFreeEnabled
                 offlineSpeech.stopListening()
                 systemTts?.stop()
                 home()
+                if (keepHandsFree) {
+                    handsFreeEnabled = true
+                    updateHandsFreeButton()
+                    voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 300L)
+                }
             }
         }
         body.addView(txt("اطلاعات حساب‌ها و تراکنش‌ها فقط در پایگاه داده محلی برنامه نگهداری می‌شود.", 13))
@@ -1711,14 +1723,19 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 toast("مکالمه متوقف شد.")
             }
             is VoiceConversationEngine.Command.Cancel -> {
-                // A spoken cancel must both discard the in-memory draft and return to the dashboard.
+                // Cancel the current form, but preserve hands-free mode if the user had enabled it.
+                val keepHandsFree = handsFreeEnabled
                 voiceEngine.cancelActiveWorkflow()
-                handsFreeEnabled = false
-                updateHandsFreeButton()
                 offlineSpeech.stopListening()
                 systemTts?.stop()
                 home()
-                assistantReply("فرایند لغو شد؛ به صفحهٔ اصلی برگشتی.")
+                if (keepHandsFree) {
+                    handsFreeEnabled = true
+                    updateHandsFreeButton()
+                    assistantReply("فرایند لغو شد؛ به صفحهٔ اصلی برگشتی. مکالمهٔ پیوسته روشن می‌ماند.")
+                } else {
+                    assistantReply("فرایند لغو شد؛ به صفحهٔ اصلی برگشتی.")
+                }
             }
             is VoiceConversationEngine.Command.StartInvoice -> {
                 assistantReply("نام مشتری یا فروشنده را بگو.")
