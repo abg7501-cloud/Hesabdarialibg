@@ -76,8 +76,10 @@ class LedgerActivity : Activity() {
             is VoiceConversationEngine.Command.Cancel -> message("مکالمه لغو شد.")
             is VoiceConversationEngine.Command.StartInvoice -> message("پیش‌نویس فاکتور شروع شد؛ برای ادامه به صفحه اصلی برگرد.")
             is VoiceConversationEngine.Command.StartItemRegistration -> message("برای ثبت کالا به صفحه اصلی برگرد و فرمان ثبت کالا را اجرا کن.")
-            is VoiceConversationEngine.Command.Next -> message(voiceEngine.move(1))
-            is VoiceConversationEngine.Command.Previous -> message(voiceEngine.move(-1))
+            is VoiceConversationEngine.Command.StartBankAction -> message("برای تکمیل عملیات بانکی به صفحه اصلی برگرد.")
+            is VoiceConversationEngine.Command.NavigateBank -> message(voiceEngine.navigateBank(command.step))
+            is VoiceConversationEngine.Command.Next -> message(if (voiceEngine.bankDraft != null) voiceEngine.moveBank(1) else voiceEngine.move(1))
+            is VoiceConversationEngine.Command.Previous -> message(if (voiceEngine.bankDraft != null) voiceEngine.moveBank(-1) else voiceEngine.move(-1))
             is VoiceConversationEngine.Command.Navigate -> message(voiceEngine.navigate(command.step))
             is VoiceConversationEngine.Command.NavigateItem -> message(voiceEngine.navigateItem(command.step))
             is VoiceConversationEngine.Command.Answer -> {
