@@ -317,7 +317,7 @@ private fun btn(s: String, f: () -> Unit) {
         cornerRadius = 14f
         setStroke(2, 0xFFDCE9E1.toInt())
     }
-    }
+ }
 
 private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit) {
     val box = LinearLayout(this).apply {
