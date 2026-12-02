@@ -12,6 +12,11 @@ import android.database.sqlite.*
 import android.database.Cursor
 import android.content.Intent
 import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
+import android.os.Handler
+import android.os.Looper
+import java.util.Locale
 import android.net.Uri
 import java.io.File
 import java.io.FileInputStream
@@ -123,7 +128,9 @@ class MainActivity : Activity() {
         private val VOICE_REQUEST = 4105
     private var pendingVoiceField: EditText? = null
     private lateinit var offlineSpeech: OfflinePersianSpeech
-    private lateinit var offlineTts: OfflinePersianTts
+    private var systemTts: TextToSpeech? = null
+    @Volatile private var persianTtsReady = false
+    private val voiceHandler = Handler(Looper.getMainLooper())
     private lateinit var handsFreeButton: Button
     private var handsFreeEnabled = false
     private var assistantForeground = false
@@ -188,7 +195,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (handsFreeEnabled) beginHandsFreeListening(showMessage = true)
             else {
                 offlineSpeech.stopListening()
-                offlineTts.stop()
+                systemTts?.stop()
                 toast("مکالمه پیوسته خاموش شد.")
             }
         }
@@ -231,7 +238,21 @@ override fun onCreate(savedInstanceState: Bundle?) {
             if (handsFreeEnabled && assistantForeground) beginHandsFreeListening(showMessage = false)
         }
     )
-    offlineTts = OfflinePersianTts(applicationContext) { message -> toast(message) }
+    systemTts = TextToSpeech(this) { status ->
+        if (status == TextToSpeech.SUCCESS) {
+            try {
+                val languageStatus = systemTts?.setLanguage(Locale("fa", "IR")) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                persianTtsReady = languageStatus >= TextToSpeech.LANG_AVAILABLE
+                systemTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) = Unit
+                    override fun onDone(utteranceId: String?) { voiceHandler.post { resumeHandsFreeAfterReply() } }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) { voiceHandler.post { resumeHandsFreeAfterReply() } }
+                    override fun onError(utteranceId: String?, errorCode: Int) { voiceHandler.post { resumeHandsFreeAfterReply() } }
+                })
+            } catch (_: Exception) { persianTtsReady = false }
+        } else persianTtsReady = false
+    }
     home()
     enforcePinIfConfigured()
     // Keep startup silent: initialize and use Persian TTS only after an explicit voice action.
@@ -1418,13 +1439,15 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         // Microphone and speech playback must never continue after this screen leaves foreground.
         assistantForeground = false
         if (::offlineSpeech.isInitialized) offlineSpeech.stopListening()
-        if (::offlineTts.isInitialized) offlineTts.stop()
+        systemTts?.stop()
         super.onPause()
     }
 
     override fun onDestroy() {
         if (::offlineSpeech.isInitialized) offlineSpeech.close()
-        if (::offlineTts.isInitialized) offlineTts.close()
+        systemTts?.stop()
+        systemTts?.shutdown()
+        systemTts = null
         super.onDestroy()
     }
 
@@ -1522,11 +1545,18 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
     private fun assistantReply(s: String) {
         toast(s)
-        if (::offlineTts.isInitialized) {
-            offlineTts.speak(s) {
-                if (handsFreeEnabled && assistantForeground) beginHandsFreeListening(showMessage = false)
-            }
+        offlineSpeech.stopListening()
+        val engine = systemTts
+        if (!persianTtsReady || engine == null) {
+            if (handsFreeEnabled && assistantForeground) voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 1200L)
+            return
         }
+        val result = engine.speak(s.take(350), TextToSpeech.QUEUE_FLUSH, null, "fa_reply_" + System.nanoTime())
+        if (result == TextToSpeech.ERROR && handsFreeEnabled && assistantForeground) voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 1200L)
+    }
+
+    private fun resumeHandsFreeAfterReply() {
+        if (handsFreeEnabled && assistantForeground && !isFinishing && !isDestroyed) beginHandsFreeListening(showMessage = false)
     }
 
     private fun updateHandsFreeButton() {
@@ -1555,7 +1585,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 handsFreeEnabled = false
                 updateHandsFreeButton()
                 offlineSpeech.stopListening()
-                offlineTts.stop()
+                systemTts?.stop()
                 toast("مکالمه متوقف شد.")
             }
             is VoiceConversationEngine.Command.Cancel -> assistantReply("مکالمه لغو شد.")
