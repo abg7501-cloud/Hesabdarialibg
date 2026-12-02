@@ -16,6 +16,9 @@ class LedgerActivity : Activity() {
     private lateinit var db: SQLiteDatabase
     private lateinit var layout: LinearLayout
     private lateinit var offlineSpeech: OfflinePersianSpeech
+    private lateinit var handsFreeButton: Button
+    private var handsFreeEnabled = false
+    private var assistantForeground = false
     private val voiceEngine = VoiceAssistantSession.engine
 
     private val accounts = listOf(
@@ -45,7 +48,15 @@ class LedgerActivity : Activity() {
         super.onCreate(savedInstanceState)
         db = Db(this).writableDatabase
         createTables()
-        offlineSpeech = OfflinePersianSpeech(this, { spoken -> handleLedgerVoice(spoken) }, { error -> message(error) })
+        offlineSpeech = OfflinePersianSpeech(
+            this,
+            { spoken ->
+                handleLedgerVoice(spoken)
+                if (handsFreeEnabled && assistantForeground) offlineSpeech.start()
+            },
+            { error -> message(error) },
+            { if (handsFreeEnabled && assistantForeground) offlineSpeech.start() }
+        )
         showHome()
         when (intent.getStringExtra("voice_action")) {
             "trial_balance" -> showTrialBalance()
@@ -56,7 +67,12 @@ class LedgerActivity : Activity() {
 
     private fun handleLedgerVoice(spoken: String) {
         when (val command = voiceEngine.parse(spoken)) {
-            is VoiceConversationEngine.Command.StopSpeaking -> { offlineSpeech.stopListening(); message("متوقف شد.") }
+            is VoiceConversationEngine.Command.StopSpeaking -> {
+                handsFreeEnabled = false
+                if (::handsFreeButton.isInitialized) handsFreeButton.text = "مکالمه پیوسته: خاموش"
+                offlineSpeech.stopListening()
+                message("مکالمه متوقف شد.")
+            }
             is VoiceConversationEngine.Command.Cancel -> message("مکالمه لغو شد.")
             is VoiceConversationEngine.Command.StartInvoice -> message("پیش‌نویس فاکتور شروع شد؛ برای ادامه به صفحه اصلی برگرد.")
             is VoiceConversationEngine.Command.StartItemRegistration -> message("برای ثبت کالا به صفحه اصلی برگرد و فرمان ثبت کالا را اجرا کن.")
@@ -149,6 +165,15 @@ class LedgerActivity : Activity() {
         layout.addView(title)
 
         addButton("🎙 دستیار صوتی", { offlineSpeech.start() })
+        handsFreeButton = Button(this).apply {
+            text = "مکالمه پیوسته: خاموش"
+            setOnClickListener {
+                handsFreeEnabled = !handsFreeEnabled
+                text = if (handsFreeEnabled) "مکالمه پیوسته: روشن (برای توقف بزن)" else "مکالمه پیوسته: خاموش"
+                if (handsFreeEnabled) offlineSpeech.start() else offlineSpeech.stopListening()
+            }
+        }
+        layout.addView(handsFreeButton)
         addButton("ثبت سند حسابداری", ::newEntry)
         addButton("مشاهده اسناد حسابداری", ::showEntries)
         addButton("تراز آزمایشی", ::showTrialBalance)
@@ -396,6 +421,18 @@ class LedgerActivity : Activity() {
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (::offlineSpeech.isInitialized) offlineSpeech.onPermissionResult(requestCode, grantResults)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        assistantForeground = true
+        if (handsFreeEnabled && ::offlineSpeech.isInitialized) offlineSpeech.start()
+    }
+
+    override fun onPause() {
+        assistantForeground = false
+        if (::offlineSpeech.isInitialized) offlineSpeech.stopListening()
+        super.onPause()
     }
 
     override fun onDestroy() {
