@@ -159,8 +159,10 @@ class VoiceConversationEngine {
                 if (step != null) return Command.Navigate(step)
             }
         }
-        // While a dialogue is active, unrelated words must never switch screens or replace the draft.
-        if (bankDraft != null || itemDraft != null || draft != null) return Command.Unknown
+        // During an active dialogue, ordinary speech is an answer for the current field.
+        // Explicit navigation/cancel/confirm commands have already been handled above.
+        // Do not reject valid field values as unknown commands.
+        if (bankDraft != null || itemDraft != null || draft != null) return Command.Answer(input.trim())
 
         if (t.contains("فاکتور فروش") || t.contains("فروش جدید")) {
             draft = Draft(Kind.SALE); return Command.StartInvoice(Kind.SALE)
