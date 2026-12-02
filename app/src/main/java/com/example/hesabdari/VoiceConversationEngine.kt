@@ -382,7 +382,11 @@ class VoiceConversationEngine {
             ItemStep.BUY_PRICE -> { val n=parseNumber(a); if(n==null||n<0) return "قیمت خرید معتبر نیست؛ دوباره بگو."; d.buyPrice=n; d.step=ItemStep.SELL_PRICE }
             ItemStep.SELL_PRICE -> { val n=parseNumber(a); if(n==null||n<0) return "قیمت فروش معتبر نیست؛ دوباره بگو."; d.sellPrice=n; d.step=ItemStep.STOCK }
             ItemStep.STOCK -> { val n=parseDecimal(a) ?: parseNumber(a)?.toDouble(); if(n==null||!n.isFinite()||n<0) return "موجودی معتبر نیست؛ دوباره بگو."; d.stock=n; d.step=ItemStep.UNIT }
-            ItemStep.UNIT -> { d.unit=a.takeUnless { normalize(it) in listOf("رد شو","پیش فرض","عدد") } ?: "عدد"; d.step=ItemStep.CONFIRMATION }
+            ItemStep.UNIT -> {
+                val unit = normalize(a)
+                d.unit = if (unit in listOf("رد شو", "ردش کن", "پیش فرض", "پیش‌فرض", "ندارد", "عدد", "واحد")) "عدد" else a.trim()
+                d.step = ItemStep.CONFIRMATION
+            }
             ItemStep.CONFIRMATION -> return "برای ثبت کالا، تأیید نهایی را بگو."
         }
         return if(d.step==ItemStep.CONFIRMATION) "پیش‌نویس کالا: ${d.name}، کد ${d.code ?: "ندارد"}، خرید ${d.buyPrice} ریال، فروش ${d.sellPrice} ریال، موجودی ${d.stock} ${d.unit}. برای ثبت بگو تأیید."
@@ -404,8 +408,8 @@ class VoiceConversationEngine {
         ItemStep.CODE -> "کد کالا را بگو؛ یا بگو رد شو."
         ItemStep.BUY_PRICE -> "قیمت خرید را به ریال بگو."
         ItemStep.SELL_PRICE -> "قیمت فروش را به ریال بگو."
-        ItemStep.STOCK -> "موجودی اولیه را به عدد بگو."
-        ItemStep.UNIT -> "واحد کالا را بگو؛ مثلاً عدد یا کیلو."
+        ItemStep.STOCK -> "موجودی اولیه را بگو؛ مثلاً ۲۵۰ یا دویست و پنجاه. اگر موجودی صفر است بگو صفر."
+        ItemStep.UNIT -> "واحد کالا را بگو؛ مثلاً عدد، کیلو یا بسته. اگر واحد همان عدد است بگو رد شو."
         ItemStep.CONFIRMATION -> "اطلاعات کالا آماده است؛ برای ثبت نهایی بگو تأیید."
     }
     fun clear() { draft = null; itemDraft = null; bankDraft = null; contactDraft = null }
@@ -448,7 +452,7 @@ class VoiceConversationEngine {
     private fun parseDecimal(value: String): Double? {
         val cleaned = value.trim()
             .replace(Regex("[\\u200c\\u200d\\u200e\\u200f]"), " ")
-            .replace(Regex("\\s+(عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن)$"), "")
+            .replace(Regex("\\s+(عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن|دستگاه|لیتر|تن|شاخه|جعبه|رول)$"), "")
             .trim()
         val digits = asciiDigits(cleaned)
             .replace("٬", "")
