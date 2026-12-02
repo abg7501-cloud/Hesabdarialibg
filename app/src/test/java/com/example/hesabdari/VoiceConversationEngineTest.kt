@@ -123,6 +123,7 @@ class VoiceConversationEngineTest {
         val accountPreview = engine.acceptBankAnswer("دو میلیون")
         org.junit.Assert.assertTrue(accountPreview.contains("موجودی افتتاحیه 2000000 ریال"))
         assertEquals(VoiceConversationEngine.BankStep.CONFIRMATION, engine.bankDraft!!.step)
+        engine.clear() // Saving the confirmed account closes the current workflow.
 
         assertEquals(
             VoiceConversationEngine.Command.StartBankAction(VoiceConversationEngine.BankAction.TRANSFER),
@@ -156,6 +157,7 @@ class VoiceConversationEngineTest {
         org.junit.Assert.assertTrue(depositPreview.contains("پیش‌نویس واریز"))
         assertEquals(VoiceConversationEngine.BankStep.CONFIRMATION, engine.bankDraft!!.step)
         assertEquals(VoiceConversationEngine.Command.Confirm, engine.parse("تأیید"))
+        engine.clear() // A successful confirmed deposit closes its workflow.
 
         assertEquals(
             VoiceConversationEngine.Command.StartBankAction(VoiceConversationEngine.BankAction.WITHDRAW),
