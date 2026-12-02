@@ -1,5 +1,5 @@
 name: Build Android APK
-# Build APK v1.2.9 after Persian numeric-input and hands-free navigation fixes.
+# Build APK v1.3.0 with grouped item amounts, improved stock/unit flow, and complete item editing.
 
 on:
   workflow_dispatch:
