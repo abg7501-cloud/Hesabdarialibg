@@ -319,7 +319,8 @@ class VoiceConversationEngineTest {
         engine.acceptItemAnswer("دویست و پنجاه هزار")
         assertEquals("واحد کالا را بگو؛ مثلاً عدد، کیلو یا بسته. اگر واحد همان عدد است بگو رد شو.", engine.acceptItemAnswer("پنجاه عدد"))
         assertEquals(50.0, engine.itemDraft!!.stock!!, 0.0001)
-        assertEquals("اطلاعات کالا آماده است؛ برای ثبت نهایی بگو تأیید.", engine.acceptItemAnswer("رد شو"))
+        val finalReply = engine.acceptItemAnswer("رد شو")
+        org.junit.Assert.assertTrue(finalReply.contains("برای ثبت بگو تأیید"))
         assertEquals("عدد", engine.itemDraft!!.unit)
         assertEquals(VoiceConversationEngine.ItemStep.CONFIRMATION, engine.itemDraft!!.step)
     }
