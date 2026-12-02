@@ -1,5 +1,5 @@
 name: Build Android APK
-# Build APK v1.3.0 with grouped item amounts, improved stock/unit flow, and complete item editing.
+# Build APK v1.3.1 with safer item deactivation and preserved accounting history.
 
 on:
   workflow_dispatch:
