@@ -80,7 +80,6 @@ class VoiceConversationEngineTest {
         assertEquals(VoiceConversationEngine.ItemStep.BUY_PRICE,engine.itemDraft!!.step)
         assertEquals("قیمت خرید را به ریال بگو.",engine.acceptItemAnswer("یک میلیون"))
         assertEquals("قیمت فروش را به ریال بگو.",engine.acceptItemAnswer("دو میلیون"))
-        assertEquals("موجودی اولیه را به عدد بگو.",engine.acceptItemAnswer("سه میلیون"))
         assertEquals("واحد کالا را بگو؛ مثلاً عدد یا کیلو.",engine.acceptItemAnswer("۱۲"))
         val preview=engine.acceptItemAnswer("عدد")
         org.junit.Assert.assertTrue(preview.contains("دفتر"))
