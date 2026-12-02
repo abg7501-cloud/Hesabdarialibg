@@ -48,10 +48,22 @@ jobs:
           python scripts/prepare_persian_tts.py --model /tmp/fa_IR-mana-medium.onnx --config /tmp/fa_IR-mana-medium.onnx.json --output-dir app/src/main/assets/tts-fa
           rm /tmp/fa_IR-mana-medium.onnx /tmp/fa_IR-mana-medium.onnx.json
 
+      - name: Restore persistent APK signing key
+        if: \${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: \${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hesabdari-debug.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hesabdari-debug.keystore" >> "$GITHUB_ENV"
+
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Build APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: \${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: \${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: \${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Upload APK
