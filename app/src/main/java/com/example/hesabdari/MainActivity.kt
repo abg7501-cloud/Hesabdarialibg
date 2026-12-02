@@ -233,6 +233,14 @@ override fun onCreate(savedInstanceState: Bundle?) {
         onFailure = { message ->
             pendingVoiceField = null
             toast(message)
+            // Recover from transient recognizer errors only when hands-free was explicitly enabled.
+            // Do not loop on permission, model-loading, or recognizer-initialization failures.
+            val permanentSetupFailure = message.contains("اجازهٔ ضبط صدا") ||
+                message.startsWith("مدل فارسی آفلاین آماده نشد") ||
+                message.startsWith("شروع تشخیص گفتار ممکن نشد")
+            if (handsFreeEnabled && assistantForeground && !permanentSetupFailure) {
+                voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 1200L)
+            }
         },
         onListeningTimeout = {
             if (handsFreeEnabled && assistantForeground) beginHandsFreeListening(showMessage = false)
