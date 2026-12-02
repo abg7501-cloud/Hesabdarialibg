@@ -610,7 +610,7 @@ private fun home() {
         val itemRows=mutableListOf<Pair<Long,String>>()
         db.readableDatabase.rawQuery("SELECT id,name FROM items ORDER BY name",null).use{c->while(c.moveToNext())itemRows.add(Pair(c.getLong(0),c.getString(1)))}
         for ((id,name) in itemRows) {
-            val details=db.readableDatabase.rawQuery("SELECT code,buy,sell,stock,unit,avg_cost FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())"کد $id | $name | موجودی ${c.getDouble(3)} ${c.getString(4)} | خرید ${c.getLong(1)} | فروش ${c.getLong(2)} | میانگین بهای تمام‌شده ${c.getDouble(5).toLong()} ریال" else name}
+            val details=db.readableDatabase.rawQuery("SELECT code,buy,sell,stock,unit,avg_cost FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())"کد $id | $name | موجودی ${java.text.DecimalFormat("#,##0.###").format(c.getDouble(3))} ${c.getString(4)} | خرید ${formatGrouped(c.getLong(1))} ریال | فروش ${formatGrouped(c.getLong(2))} ریال | میانگین بهای تمام‌شده ${formatGrouped(c.getDouble(5).toLong())} ریال" else name}
             
 val itemCard = LinearLayout(this).apply {
     orientation = LinearLayout.VERTICAL
@@ -661,8 +661,8 @@ body.addView(
                                 val stock=v[4].replace(",","").toDoubleOrNull()
                                 if(v[0].isBlank()||b==null||sell==null||stock==null||b<0||sell<0||!stock.isFinite()||stock<0){toast("نام، قیمت‌ها و موجودی باید معتبر و غیرمنفی باشند");return@setPositiveButton}
                                 try {
-                                    db.writableDatabase.execSQL("UPDATE items SET name=?,code=?,buy=?,sell=?,stock=?,unit=?,avg_cost=CASE WHEN buy<>? THEN ? ELSE avg_cost END WHERE id=?",
-                                        arrayOf(v[0],v[1],b,sell,stock,v[5].ifBlank{"عدد"},b,b.toDouble(),id))
+                                    db.writableDatabase.execSQL("UPDATE items SET name=?,code=?,buy=?,sell=?,stock=?,unit=? WHERE id=?",
+                                        arrayOf(v[0],v[1],b,sell,stock,v[5].ifBlank{"عدد"},id))
                                     toast("اطلاعات کالا ویرایش شد")
                                     items()
                                 } catch(e:Exception) { toast("ویرایش انجام نشد: ${e.message ?: "خطای نامشخص"}") }
@@ -671,8 +671,28 @@ body.addView(
                     } else {
                         val stock=db.readableDatabase.rawQuery("SELECT stock FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())c.getDouble(0) else 0.0}
                         val used=db.readableDatabase.rawQuery("SELECT COUNT(*) FROM invoice_lines WHERE item_id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())c.getLong(0) else 0L}
-                        if(stock!=0.0||used>0) toast("این کالا موجودی یا سابقه فاکتور دارد و برای حفظ سوابق حذف نمی‌شود")
-                        else {db.writableDatabase.delete("items","id=?",arrayOf(id.toString()));items()}
+                        if(stock!=0.0||used>0) {
+                            AlertDialog.Builder(this)
+                                .setTitle("امکان حذف کالا نیست")
+                                .setMessage("این کالا موجودی غیرصفر یا سابقهٔ فاکتور دارد. برای حفظ موجودی و سوابق حسابداری، حذف مستقیم آن مجاز نیست.")
+                                .setPositiveButton("متوجه شدم",null)
+                                .show()
+                        } else {
+                            AlertDialog.Builder(this)
+                                .setTitle("حذف کالا")
+                                .setMessage("کالای «$name» حذف شود؟ این کار فقط برای کالایی ممکن است که موجودی و سابقهٔ فاکتور نداشته باشد.")
+                                .setNegativeButton("انصراف",null)
+                                .setPositiveButton("حذف") { _, _ ->
+                                    try {
+                                        val deleted=db.writableDatabase.delete("items","id=?",arrayOf(id.toString()))
+                                        if(deleted>0) toast("کالا حذف شد") else toast("کالا پیدا نشد یا قبلاً حذف شده است")
+                                        items()
+                                    } catch(e:Exception) {
+                                        toast("حذف انجام نشد: ${e.message ?: "خطای نامشخص"}")
+                                    }
+                                }
+                                .show()
+                        }
                     }
                 }.show()
             }
