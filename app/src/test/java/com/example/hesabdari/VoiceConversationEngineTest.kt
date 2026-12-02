@@ -319,6 +319,36 @@ class VoiceConversationEngineTest {
     }
 
     @Test
+    fun itemStockAcceptsZeroAndArabicDigitsWithDecimalSeparator() {
+        val engine = VoiceConversationEngine()
+        engine.parse("ثبت کالا")
+        engine.acceptItemAnswer("کالای آزمایشی")
+        engine.acceptItemAnswer("رد شو")
+        engine.acceptItemAnswer("۱۰۰")
+        engine.acceptItemAnswer("۱۵۰")
+        assertEquals(
+            "واحد کالا را بگو؛ مثلاً عدد، کیلو یا بسته. اگر واحد همان عدد است بگو رد شو.",
+            engine.acceptItemAnswer("٠٫٥کیلو")
+        )
+        assertEquals(0.5, engine.itemDraft!!.stock!!, 0.0001)
+        val preview = engine.acceptItemAnswer("رد شو")
+        org.junit.Assert.assertTrue(preview.contains("برای ثبت بگو تأیید"))
+        assertEquals("عدد", engine.itemDraft!!.unit)
+
+        engine.clear()
+        engine.parse("ثبت کالا")
+        engine.acceptItemAnswer("کالای بدون موجودی")
+        engine.acceptItemAnswer("رد شو")
+        engine.acceptItemAnswer("۱۰۰")
+        engine.acceptItemAnswer("۱۵۰")
+        assertEquals(
+            "واحد کالا را بگو؛ مثلاً عدد، کیلو یا بسته. اگر واحد همان عدد است بگو رد شو.",
+            engine.acceptItemAnswer("۰")
+        )
+        assertEquals(0.0, engine.itemDraft!!.stock!!, 0.0001)
+    }
+
+    @Test
     fun itemStockAcceptsNumberWithAttachedUnitSuffix() {
         val engine = VoiceConversationEngine()
         engine.parse("ثبت کالا")
