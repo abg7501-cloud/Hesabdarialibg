@@ -32,6 +32,11 @@ jobs:
           mv /tmp/vosk-fa/vosk-model-small-fa-0.42 app/src/main/assets/model-fa
           rm /tmp/vosk-fa.zip
 
+      - name: Set up Python for ONNX model preparation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - name: Prepare offline Persian TTS model and runtime
         run: |
           mkdir -p app/libs app/src/main/assets/tts-fa
