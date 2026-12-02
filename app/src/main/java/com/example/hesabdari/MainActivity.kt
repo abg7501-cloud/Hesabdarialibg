@@ -65,6 +65,50 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 3) {
 }
 
 class MainActivity : Activity() {
+    class MicDrawable : Drawable() {
+
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(33, 150, 243)
+        style = Paint.Style.STROKE
+        strokeWidth = 4f
+        strokeCap = Paint.Cap.ROUND
+    }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        val cx = b.exactCenterX()
+
+        canvas.drawRoundRect(
+            cx - 7, b.top + 5f,
+            cx + 7, b.top + 29f,
+            7f, 7f, paint
+        )
+
+        canvas.drawArc(
+            cx - 13, b.top + 14f,
+            cx + 13, b.top + 36f,
+            0f, 180f, false, paint
+        )
+
+        canvas.drawLine(cx, b.top + 36f, cx, b.top + 43f, paint)
+        canvas.drawLine(cx - 8, b.top + 43f, cx + 8, b.top + 43f, paint)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        paint.colorFilter = colorFilter
+    }
+
+    override fun getOpacity(): Int {
+        return PixelFormat.TRANSLUCENT
+    }
+
+    override fun getIntrinsicWidth() = 48
+    override fun getIntrinsicHeight() = 48
+    }
         private val VOICE_REQUEST = 4105
     private var pendingVoiceField: EditText? = null
     private lateinit var db: Db
