@@ -110,4 +110,30 @@ class VoiceConversationEngineTest {
         )
     }
 
+    @Test
+    fun bankAccountAndTransferFlowsCollectFieldsBeforeConfirmation() {
+        val engine = VoiceConversationEngine()
+        assertEquals(
+            VoiceConversationEngine.Command.StartBankAction(VoiceConversationEngine.BankAction.ACCOUNT),
+            engine.parse("ثبت حساب بانکی")
+        )
+        assertEquals("یک عنوان برای حساب بگو؛ مثلاً حساب جاری.", engine.acceptBankAnswer("ملت"))
+        assertEquals("شماره حساب را بگو؛ یا بگو رد شو.", engine.acceptBankAnswer("حساب جاری"))
+        assertEquals("موجودی افتتاحیه را به ریال و به عدد بگو.", engine.acceptBankAnswer("رد شو"))
+        val accountPreview = engine.acceptBankAnswer("دو میلیون")
+        org.junit.Assert.assertTrue(accountPreview.contains("موجودی افتتاحیه 2000000 ریال"))
+        assertEquals(VoiceConversationEngine.BankStep.CONFIRMATION, engine.bankDraft!!.step)
+
+        assertEquals(
+            VoiceConversationEngine.Command.StartBankAction(VoiceConversationEngine.BankAction.TRANSFER),
+            engine.parse("انتقال وجه")
+        )
+        assertEquals("عنوان حساب مقصد را بگو.", engine.acceptBankAnswer("حساب جاری"))
+        assertEquals("مبلغ را به ریال و به عدد بگو.", engine.acceptBankAnswer("حساب پس‌انداز"))
+        assertEquals("شرح تراکنش را بگو؛ یا بگو رد شو.", engine.acceptBankAnswer("۵۰۰۰۰"))
+        val transferPreview = engine.acceptBankAnswer("رد شو")
+        org.junit.Assert.assertTrue(transferPreview.contains("از حساب جاری به حساب پس‌انداز"))
+        assertEquals(VoiceConversationEngine.BankStep.CONFIRMATION, engine.bankDraft!!.step)
+    }
+
 }
