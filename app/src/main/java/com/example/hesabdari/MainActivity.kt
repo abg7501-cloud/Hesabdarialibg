@@ -440,6 +440,8 @@ private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit
     }
     
 private fun home() {
+    // Leaving a data-entry section from the UI must not leave a stale voice draft active.
+    voiceEngine.cancelActiveWorkflow()
     body.removeAllViews()
 
     val d = db.readableDatabase
