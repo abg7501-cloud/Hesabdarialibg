@@ -52,4 +52,21 @@ class VoiceConversationEngineTest {
         assertEquals(VoiceConversationEngine.Command.Cancel, engine.parse("لغو"))
         assertNull(engine.draft)
     }
+    @Test
+    fun confirmationCommandIsAvailableOnlyAfterDialogueCompletes() {
+        val engine = VoiceConversationEngine()
+        assertEquals(
+            VoiceConversationEngine.Command.StartInvoice(VoiceConversationEngine.Kind.SALE),
+            engine.parse("فاکتور فروش")
+        )
+        engine.acceptAnswer("مشتری")
+        engine.acceptAnswer("رد شو")
+        engine.acceptAnswer("کالا")
+        engine.acceptAnswer("۲")
+        engine.acceptAnswer("۱۵۰۰")
+        engine.acceptAnswer("نقدی")
+        assertEquals(VoiceConversationEngine.Step.CONFIRMATION, engine.draft!!.step)
+        assertEquals(VoiceConversationEngine.Command.Confirm, engine.parse("تأیید"))
+    }
+
 }
