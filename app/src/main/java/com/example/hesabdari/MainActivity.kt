@@ -1144,6 +1144,13 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         }
     }
 
+    override fun onPause() {
+        // Microphone and speech playback must never continue after this screen leaves foreground.
+        if (::offlineSpeech.isInitialized) offlineSpeech.stopListening()
+        if (::offlineTts.isInitialized) offlineTts.stop()
+        super.onPause()
+    }
+
     override fun onDestroy() {
         if (::offlineSpeech.isInitialized) offlineSpeech.close()
         if (::offlineTts.isInitialized) offlineTts.close()
