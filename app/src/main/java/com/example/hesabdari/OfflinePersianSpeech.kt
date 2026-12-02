@@ -66,7 +66,7 @@ class OfflinePersianSpeech(
             },
             { exception ->
                 loading = false
-                onError("مدل فارسی آفلاین آماده نشد: \${exception.message ?: "خطای نامشخص"}")
+                onFailure("مدل فارسی آفلاین آماده نشد: ${exception.message ?: "خطای نامشخص"}")
             }
         )
     }
@@ -81,7 +81,7 @@ class OfflinePersianSpeech(
             }
         } catch (exception: Exception) {
             listening = false
-            onError("شروع تشخیص گفتار ممکن نشد: \${exception.message ?: "خطای نامشخص"}")
+            onFailure("شروع تشخیص گفتار ممکن نشد: ${exception.message ?: "خطای نامشخص"}")
         }
     }
 
