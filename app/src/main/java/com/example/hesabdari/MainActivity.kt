@@ -111,6 +111,7 @@ class MainActivity : Activity() {
     }
         private val VOICE_REQUEST = 4105
     private var pendingVoiceField: EditText? = null
+    private lateinit var offlineSpeech: OfflinePersianSpeech
     private lateinit var db: Db
     private lateinit var body: LinearLayout
     private lateinit var contactResults: LinearLayout
@@ -178,6 +179,18 @@ override fun onCreate(savedInstanceState: Bundle?) {
     )
 
     setContentView(root)
+    offlineSpeech = OfflinePersianSpeech(
+        this,
+        onText = { spoken ->
+            val target = pendingVoiceField
+            pendingVoiceField = null
+            if (target != null) target.setText(spoken) else runVoiceCommand(spoken)
+        },
+        onError = { message ->
+            pendingVoiceField = null
+            toast(message)
+        }
+    )
     home()
     enforcePinIfConfigured()
 }
@@ -1007,6 +1020,18 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             }.setNegativeButton("بستن", null).show()
     }
 
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (::offlineSpeech.isInitialized) {
+            offlineSpeech.onPermissionResult(requestCode, grantResults)
+        }
+    }
+
+    override fun onDestroy() {
+        if (::offlineSpeech.isInitialized) offlineSpeech.close()
+        super.onDestroy()
+    }
+
     @Deprecated("Use Activity Result APIs in a future update")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
@@ -1099,26 +1124,12 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         home()
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
-        private fun startVoiceInput(target: EditText? = null) {
+    private fun startVoiceInput(target: EditText? = null) {
         pendingVoiceField = target
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(
-                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-            )
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fa-IR")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fa-IR")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "صحبت کنید")
-        }
+        toast("تشخیص گفتار فارسی آفلاین؛ صحبت کن")
+        offlineSpeech.start()
+    }
 
-        try {
-            startActivityForResult(intent, VOICE_REQUEST)
-        } catch (e: Exception) {
-            pendingVoiceField = null
-            toast("تشخیص صدا در این دستگاه در دسترس نیست")
-        }
-        }
             private fun runVoiceCommand(raw: String) {
         val command = raw.replace("‌", " ").trim()
 
