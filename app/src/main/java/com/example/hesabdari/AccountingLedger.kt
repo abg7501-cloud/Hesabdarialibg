@@ -63,6 +63,7 @@ class LedgerActivity : Activity() {
             is VoiceConversationEngine.Command.Next -> message(voiceEngine.move(1))
             is VoiceConversationEngine.Command.Previous -> message(voiceEngine.move(-1))
             is VoiceConversationEngine.Command.Navigate -> message(voiceEngine.navigate(command.step))
+            is VoiceConversationEngine.Command.NavigateItem -> message(voiceEngine.navigateItem(command.step))
             is VoiceConversationEngine.Command.Answer -> {
                 if (voiceEngine.draft != null) message(voiceEngine.acceptAnswer(spoken))
                 else message("فرمان دفتر حسابداری را بگو؛ مانند تراز آزمایشی یا فهرست حساب‌ها.")
