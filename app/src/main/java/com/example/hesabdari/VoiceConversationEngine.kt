@@ -446,13 +446,18 @@ class VoiceConversationEngine {
     }.joinToString("")
 
     private fun parseDecimal(value: String): Double? {
-        val digits = asciiDigits(value)
+        val cleaned = value.trim()
+            .replace(Regex("[\\u200c\\u200d\\u200e\\u200f]"), " ")
+            .replace(Regex("\\s+(عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن)$"), "")
+            .trim()
+        val digits = asciiDigits(cleaned)
             .replace("٬", "")
+            .replace("،", "")
             .replace(",", "")
             .replace("٫", ".")
             .replace(" ", "")
-        if (!digits.matches(Regex("[0-9]+(?:\\.[0-9]{1,3})?"))) return null
-        return digits.toDoubleOrNull()
+        if (digits.matches(Regex("[0-9]+(?:\\.[0-9]{1,3})?"))) return digits.toDoubleOrNull()
+        return parseNumber(cleaned)?.toDouble()
     }
 
     private fun parsePersianNumberWords(value: String): Long? {
@@ -483,11 +488,22 @@ class VoiceConversationEngine {
     }
 
     private fun parseNumber(value: String): Long? {
-        val digits = asciiDigits(value)
+        var cleaned = normalize(value)
+            .replace(Regex("[\\u200c\\u200d\\u200e\\u200f]"), " ")
+            .replace(Regex("[،؛:]"), " ")
+            .trim()
+        val isToman = Regex("(?:^|\\s)(تومان|تومن)$").containsMatchIn(cleaned)
+        cleaned = cleaned.replace(Regex("\\s+(ریال|ریالی|تومان|تومن|عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن|روز)$"), "").trim()
+        // Speech recognition sometimes joins the conjunction to the following number word.
+        cleaned = cleaned.replace(Regex("(?<=\\s)و(?=\\S)"), "")
+        val digits = asciiDigits(cleaned)
             .replace(",", "")
             .replace("٬", "")
+            .replace("،", "")
             .replace(" ", "")
-        return digits.toLongOrNull() ?: parsePersianNumberWords(value)
+        val parsed = digits.toLongOrNull() ?: parsePersianNumberWords(cleaned) ?: return null
+        if (!isToman) return parsed
+        return try { Math.multiplyExact(parsed, 10L) } catch (_: ArithmeticException) { null }
     }
 }
 
