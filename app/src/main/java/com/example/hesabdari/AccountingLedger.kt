@@ -54,6 +54,9 @@ class LedgerActivity : Activity() {
             is VoiceConversationEngine.Command.StopSpeaking -> { offlineSpeech.stopListening(); message("متوقف شد.") }
             is VoiceConversationEngine.Command.Cancel -> message("مکالمه لغو شد.")
             is VoiceConversationEngine.Command.StartInvoice -> message("پیش‌نویس فاکتور شروع شد؛ برای ادامه به صفحه اصلی برگرد.")
+            is VoiceConversationEngine.Command.Next -> message(voiceEngine.move(1))
+            is VoiceConversationEngine.Command.Previous -> message(voiceEngine.move(-1))
+            is VoiceConversationEngine.Command.Navigate -> message(voiceEngine.navigate(command.step))
             is VoiceConversationEngine.Command.Answer -> {
                 if (voiceEngine.draft != null) message(voiceEngine.acceptAnswer(spoken))
                 else message("فرمان دفتر حسابداری را بگو؛ مانند تراز آزمایشی یا فهرست حساب‌ها.")
