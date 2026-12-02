@@ -618,9 +618,26 @@ private fun home() {
                 toast("نام، قیمت‌ها و موجودی را با مقادیر معتبر و غیرمنفی وارد کنید")
                 return@ask
             }
-            db.writableDatabase.execSQL("INSERT INTO items(name,code,buy,sell,stock,unit,avg_cost) VALUES(?,?,?,?,?,?,?)",
-                arrayOf(v[0],v[1],buy,sell,stock,v[5].ifBlank{"عدد"},buy.toDouble()))
-            items()
+            val itemName = v[0].trim()
+            val itemCode = v[1].trim()
+            val duplicate = db.readableDatabase.rawQuery(
+                "SELECT 1 FROM items WHERE lower(trim(name))=lower(trim(?)) OR (?<>'' AND trim(COALESCE(code,''))=trim(?)) LIMIT 1",
+                arrayOf(itemName, itemCode, itemCode)
+            ).use { it.moveToFirst() }
+            if (duplicate) {
+                toast("کالایی با همین نام یا کد از قبل ثبت شده است")
+                return@ask
+            }
+            try {
+                db.writableDatabase.execSQL(
+                    "INSERT INTO items(name,code,buy,sell,stock,unit,avg_cost) VALUES(?,?,?,?,?,?,?)",
+                    arrayOf(itemName,itemCode.ifBlank { null },buy,sell,stock,v[5].ifBlank{"عدد"},buy.toDouble())
+                )
+                toast("کالا ثبت شد")
+                items()
+            } catch (e: Exception) {
+                toast("ثبت کالا انجام نشد: ${e.message ?: "خطای نامشخص"}")
+            }
         }}
         val itemRows=mutableListOf<Pair<Long,String>>()
         db.readableDatabase.rawQuery("SELECT id,name FROM items ORDER BY name",null).use{c->while(c.moveToNext())itemRows.add(Pair(c.getLong(0),c.getString(1)))}
@@ -675,9 +692,21 @@ body.addView(
                                 val b=parseLongField(v[2]); val sell=parseLongField(v[3])
                                 val stock=parseDoubleField(v[4])
                                 if(v[0].isBlank()||b==null||sell==null||stock==null||b<0||sell<0||!stock.isFinite()||stock<0){toast("نام، قیمت‌ها و موجودی باید معتبر و غیرمنفی باشند");return@setPositiveButton}
+                                val itemName = v[0].trim()
+                                val itemCode = v[1].trim()
+                                val duplicate = db.readableDatabase.rawQuery(
+                                    "SELECT 1 FROM items WHERE id<>? AND (lower(trim(name))=lower(trim(?)) OR (?<>'' AND trim(COALESCE(code,''))=trim(?))) LIMIT 1",
+                                    arrayOf(id.toString(), itemName, itemCode, itemCode)
+                                ).use { it.moveToFirst() }
+                                if (duplicate) {
+                                    toast("کالای دیگری با همین نام یا کد وجود دارد")
+                                    return@setPositiveButton
+                                }
                                 try {
-                                    db.writableDatabase.execSQL("UPDATE items SET name=?,code=?,buy=?,sell=?,stock=?,unit=? WHERE id=?",
-                                        arrayOf(v[0],v[1],b,sell,stock,v[5].ifBlank{"عدد"},id))
+                                    db.writableDatabase.execSQL(
+                                        "UPDATE items SET name=?,code=?,buy=?,sell=?,stock=?,unit=? WHERE id=?",
+                                        arrayOf(itemName,itemCode.ifBlank { null },b,sell,stock,v[5].ifBlank{"عدد"},id)
+                                    )
                                     toast("اطلاعات کالا ویرایش شد")
                                     items()
                                 } catch(e:Exception) { toast("ویرایش انجام نشد: ${e.message ?: "خطای نامشخص"}") }
