@@ -48,6 +48,9 @@ jobs:
           python scripts/prepare_persian_tts.py --model /tmp/fa_IR-mana-medium.onnx --config /tmp/fa_IR-mana-medium.onnx.json --output-dir app/src/main/assets/tts-fa
           rm /tmp/fa_IR-mana-medium.onnx /tmp/fa_IR-mana-medium.onnx.json
 
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
 
