@@ -8,6 +8,24 @@ class VoiceConversationEngine {
     enum class Kind { SALE, PURCHASE }
     enum class Step { CUSTOMER, PHONE, ITEM, QUANTITY, PRICE, PAYMENT, DUE_DAYS, CONFIRMATION }
     enum class ItemStep { NAME, CODE, BUY_PRICE, SELL_PRICE, STOCK, UNIT, CONFIRMATION }
+    enum class BankAction { ACCOUNT, DEPOSIT, WITHDRAW, TRANSFER }
+    enum class BankStep { BANK_NAME, ACCOUNT_TITLE, ACCOUNT_NUMBER, OPENING_BALANCE, ACCOUNT, SOURCE_ACCOUNT, DESTINATION_ACCOUNT, AMOUNT, DESCRIPTION, CONFIRMATION }
+    data class BankDraft(
+        val action: BankAction,
+        var bankName: String? = null,
+        var accountTitle: String? = null,
+        var accountNumber: String? = null,
+        var openingBalance: Long? = null,
+        var sourceAccount: String? = null,
+        var destinationAccount: String? = null,
+        var amount: Long? = null,
+        var description: String? = null,
+        var step: BankStep = when (action) {
+            BankAction.ACCOUNT -> BankStep.BANK_NAME
+            BankAction.DEPOSIT, BankAction.WITHDRAW -> BankStep.ACCOUNT
+            BankAction.TRANSFER -> BankStep.SOURCE_ACCOUNT
+        }
+    )
     data class ItemDraft(var name:String?=null, var code:String?=null, var buyPrice:Long?=null, var sellPrice:Long?=null, var stock:Double?=null, var unit:String?=null, var step:ItemStep=ItemStep.NAME)
     enum class Section { HOME, ITEMS, CONTACTS, SALES, PURCHASES, CASH, CHECKS, INSTALLMENTS, BANKS, REPORTS, LEDGER, TRIAL_BALANCE, ACCOUNTS, JOURNAL_ENTRIES }
 
@@ -40,6 +58,8 @@ class VoiceConversationEngine {
         data class Answer(val text: String) : Command()
         data class Navigate(val step: Step) : Command()
         data class NavigateItem(val step: ItemStep) : Command()
+        data class StartBankAction(val action: BankAction) : Command()
+        data class NavigateBank(val step: BankStep) : Command()
         object Next : Command()
         object Previous : Command()
         object StopSpeaking : Command()
@@ -51,6 +71,8 @@ class VoiceConversationEngine {
     var draft: Draft? = null
         private set
     var itemDraft: ItemDraft? = null
+        private set
+    var bankDraft: BankDraft? = null
         private set
 
     fun normalize(input: String): String {
@@ -71,10 +93,34 @@ class VoiceConversationEngine {
     fun parse(input: String): Command {
         val t = normalize(input)
         if (t.isBlank()) return Command.Unknown
+        if (t.contains("ثبت حساب بانکی") || t.contains("افزودن حساب بانکی") || t.contains("حساب جدید بانکی")) { bankDraft = BankDraft(BankAction.ACCOUNT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.ACCOUNT) }
+        if (t.contains("واریز بانکی") || t.contains("ثبت واریز")) { bankDraft = BankDraft(BankAction.DEPOSIT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.DEPOSIT) }
+        if (t.contains("برداشت بانکی") || t.contains("ثبت برداشت")) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
+        if (t.contains("انتقال وجه") || t.contains("انتقال بانکی")) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
         if (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید")) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
         if (listOf("صبر کن", "بس کن", "ساکت شو", "قطع کن").any { t.contains(it) }) return Command.StopSpeaking
         if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
         if (t in listOf("لغو", "انصراف", "بی خیال")) { draft = null; return Command.Cancel }
+        if (bankDraft != null) {
+            if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) return Command.Next
+            if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) return Command.Previous
+            if (t.startsWith("برو ") || t.startsWith("برو به ")) {
+                val target = t.removePrefix("برو به ").removePrefix("برو ").trim()
+                val step = when {
+                    target.contains("بانک") -> BankStep.BANK_NAME
+                    target.contains("عنوان") || target.contains("حساب") -> if (bankDraft?.action == BankAction.TRANSFER) BankStep.SOURCE_ACCOUNT else BankStep.ACCOUNT_TITLE
+                    target.contains("شماره") -> BankStep.ACCOUNT_NUMBER
+                    target.contains("مبدأ") || target.contains("مبدا") -> BankStep.SOURCE_ACCOUNT
+                    target.contains("مقصد") -> BankStep.DESTINATION_ACCOUNT
+                    target.contains("موجودی") -> BankStep.OPENING_BALANCE
+                    target.contains("مبلغ") || target.contains("قیمت") -> BankStep.AMOUNT
+                    target.contains("شرح") -> BankStep.DESCRIPTION
+                    target.contains("تأیید") || target.contains("تایید") || target.contains("ثبت") -> BankStep.CONFIRMATION
+                    else -> null
+                }
+                if (step != null) return Command.NavigateBank(step)
+            }
+        }
         if (itemDraft != null) {
             if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) return Command.Answer("__ITEM_NEXT__")
             if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) return Command.Answer("__ITEM_PREVIOUS__")
@@ -192,6 +238,78 @@ class VoiceConversationEngine {
         }
     }
 
+    fun acceptBankAnswer(raw: String): String {
+        val d = bankDraft ?: return "گفت‌وگوی بانکی فعالی وجود ندارد."
+        val a = raw.trim()
+        if (a.isBlank()) return promptForBank(d.step)
+        when (d.step) {
+            BankStep.BANK_NAME -> { d.bankName = a; d.step = BankStep.ACCOUNT_TITLE }
+            BankStep.ACCOUNT_TITLE -> { d.accountTitle = a; d.step = BankStep.ACCOUNT_NUMBER }
+            BankStep.ACCOUNT_NUMBER -> {
+                d.accountNumber = a.takeUnless { normalize(it) in listOf("رد شو", "بدون شماره", "ندارد") }
+                d.step = BankStep.OPENING_BALANCE
+            }
+            BankStep.OPENING_BALANCE -> {
+                val n = parseNumber(a)
+                if (n == null || n < 0L) return "موجودی افتتاحیه معتبر نیست؛ مبلغ را به ریال بگو."
+                d.openingBalance = n; d.step = BankStep.CONFIRMATION
+            }
+            BankStep.ACCOUNT -> { d.accountTitle = a; d.step = BankStep.AMOUNT }
+            BankStep.SOURCE_ACCOUNT -> { d.sourceAccount = a; d.step = BankStep.DESTINATION_ACCOUNT }
+            BankStep.DESTINATION_ACCOUNT -> { d.destinationAccount = a; d.step = BankStep.AMOUNT }
+            BankStep.AMOUNT -> {
+                val n = parseNumber(a)
+                if (n == null || n <= 0L) return "مبلغ باید عددی مثبت و به ریال باشد."
+                d.amount = n
+                d.step = if (d.action == BankAction.DEPOSIT || d.action == BankAction.WITHDRAW || d.action == BankAction.TRANSFER) BankStep.DESCRIPTION else BankStep.CONFIRMATION
+            }
+            BankStep.DESCRIPTION -> {
+                d.description = a.takeUnless { normalize(it) in listOf("رد شو", "بدون شرح") } ?: "تراکنش بانکی"
+                d.step = BankStep.CONFIRMATION
+            }
+            BankStep.CONFIRMATION -> return "پیش‌نویس بانکی آماده است؛ برای ثبت نهایی بگو تأیید."
+        }
+        return if (d.step == BankStep.CONFIRMATION) bankPreview(d) else promptForBank(d.step)
+    }
+
+    fun navigateBank(step: BankStep): String {
+        val d = bankDraft ?: return "گفت‌وگوی بانکی فعالی وجود ندارد."
+        d.step = step
+        return promptForBank(step)
+    }
+
+    fun moveBank(delta: Int): String {
+        val d = bankDraft ?: return "گفت‌وگوی بانکی فعالی وجود ندارد."
+        val order = when (d.action) {
+            BankAction.ACCOUNT -> listOf(BankStep.BANK_NAME, BankStep.ACCOUNT_TITLE, BankStep.ACCOUNT_NUMBER, BankStep.OPENING_BALANCE, BankStep.CONFIRMATION)
+            BankAction.DEPOSIT, BankAction.WITHDRAW -> listOf(BankStep.ACCOUNT, BankStep.AMOUNT, BankStep.DESCRIPTION, BankStep.CONFIRMATION)
+            BankAction.TRANSFER -> listOf(BankStep.SOURCE_ACCOUNT, BankStep.DESTINATION_ACCOUNT, BankStep.AMOUNT, BankStep.DESCRIPTION, BankStep.CONFIRMATION)
+        }
+        val index = order.indexOf(d.step).coerceAtLeast(0)
+        d.step = order[(index + delta).coerceIn(0, order.lastIndex)]
+        return promptForBank(d.step)
+    }
+
+    fun bankPreview(d: BankDraft): String = when (d.action) {
+        BankAction.ACCOUNT -> "پیش‌نویس حساب بانکی: بانک ${d.bankName}، عنوان ${d.accountTitle}، شماره ${d.accountNumber ?: "ندارد"}، موجودی افتتاحیه ${d.openingBalance} ریال. برای ثبت بگو تأیید."
+        BankAction.DEPOSIT -> "پیش‌نویس واریز: حساب ${d.accountTitle}، مبلغ ${d.amount} ریال، شرح ${d.description}. برای ثبت بگو تأیید."
+        BankAction.WITHDRAW -> "پیش‌نویس برداشت: حساب ${d.accountTitle}، مبلغ ${d.amount} ریال، شرح ${d.description}. برای ثبت بگو تأیید."
+        BankAction.TRANSFER -> "پیش‌نویس انتقال: از ${d.sourceAccount} به ${d.destinationAccount}، مبلغ ${d.amount} ریال، شرح ${d.description}. برای ثبت بگو تأیید."
+    }
+
+    private fun promptForBank(step: BankStep): String = when (step) {
+        BankStep.BANK_NAME -> "نام بانک را بگو."
+        BankStep.ACCOUNT_TITLE -> "یک عنوان برای حساب بگو؛ مثلاً حساب جاری."
+        BankStep.ACCOUNT_NUMBER -> "شماره حساب را بگو؛ یا بگو رد شو."
+        BankStep.OPENING_BALANCE -> "موجودی افتتاحیه را به ریال و به عدد بگو."
+        BankStep.ACCOUNT -> "عنوان حساب بانکی را بگو."
+        BankStep.SOURCE_ACCOUNT -> "عنوان حساب مبدأ را بگو."
+        BankStep.DESTINATION_ACCOUNT -> "عنوان حساب مقصد را بگو."
+        BankStep.AMOUNT -> "مبلغ را به ریال و به عدد بگو."
+        BankStep.DESCRIPTION -> "شرح تراکنش را بگو؛ یا بگو رد شو."
+        BankStep.CONFIRMATION -> "اطلاعات آماده است؛ برای ثبت نهایی بگو تأیید."
+    }
+
     fun acceptItemAnswer(raw:String):String {
         val d=itemDraft ?: return "فرم ثبت کالا فعال نیست."
         val a=raw.trim()
@@ -228,7 +346,7 @@ class VoiceConversationEngine {
         ItemStep.UNIT -> "واحد کالا را بگو؛ مثلاً عدد یا کیلو."
         ItemStep.CONFIRMATION -> "اطلاعات کالا آماده است؛ برای ثبت نهایی بگو تأیید."
     }
-    fun clear() { draft = null; itemDraft = null }
+    fun clear() { draft = null; itemDraft = null; bankDraft = null }
 
     fun navigate(step: Step): String {
         val d = draft ?: return "فرم گفت‌وگویی فعالی وجود ندارد."
