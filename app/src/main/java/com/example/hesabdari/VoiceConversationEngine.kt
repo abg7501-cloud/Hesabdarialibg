@@ -452,7 +452,7 @@ class VoiceConversationEngine {
     private fun parseDecimal(value: String): Double? {
         val cleaned = value.trim()
             .replace(Regex("[\\u200c\\u200d\\u200e\\u200f]"), " ")
-            .replace(Regex("\\s+(عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن|دستگاه|لیتر|تن|شاخه|جعبه|رول)$"), "")
+            .replace(Regex("\\s*(عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن|دستگاه|لیتر|تن|شاخه|جعبه|رول)$"), "")
             .trim()
         val digits = asciiDigits(cleaned)
             .replace("٬", "")
