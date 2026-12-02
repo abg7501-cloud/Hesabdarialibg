@@ -1047,7 +1047,7 @@ private fun invoiceHistory() {
             ).use { cur ->
                 if (cur.moveToFirst()) "شماره: ${cur.getString(0) ?: "ثبت نشده"} | موجودی: ${cur.getLong(1)} ریال | افتتاحیه: ${cur.getLong(2)} ریال" else ""
             }
-            body.addView(txt("🏦 $title — $bank\\n$details", 15, true))
+            body.addView(txt("🏦 $title — $bank\n$details", 15, true))
             btn("گردش حساب: $title") { bankTransactions(id, title) }
         }
         btn("بازگشت", ::home)
@@ -1063,7 +1063,7 @@ private fun invoiceHistory() {
             if (!cur.moveToFirst()) body.addView(txt("تراکنشی ثبت نشده است"))
             else do {
                 body.addView(txt(
-                    "${cur.getString(0)} | ${cur.getLong(1)} ریال\\n${cur.getString(2) ?: ""}\\nطرف حساب: ${cur.getString(3) ?: "—"} | ${cur.getString(4)}",
+                    "${cur.getString(0)} | ${cur.getLong(1)} ریال\n${cur.getString(2) ?: ""}\nطرف حساب: ${cur.getString(3) ?: "—"} | ${cur.getString(4)}",
                     14
                 ))
             } while (cur.moveToNext())
