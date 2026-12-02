@@ -65,6 +65,19 @@ class VoiceConversationEngineTest {
     }
 
     @Test
+    fun parsesAttachedConjunctionInStockQuantity() {
+        val engine = VoiceConversationEngine()
+        engine.parse("ثبت کالا")
+        engine.acceptItemAnswer("دفتر")
+        engine.acceptItemAnswer("رد شو")
+        engine.acceptItemAnswer("۱۰۰")
+        engine.acceptItemAnswer("۱۵۰")
+        engine.acceptItemAnswer("دویست‌وپنجاه")
+        assertEquals(250.0, engine.itemDraft!!.stock!!, 0.0001)
+        assertEquals(VoiceConversationEngine.ItemStep.UNIT, engine.itemDraft!!.step)
+    }
+
+    @Test
     fun parsesPersianWordQuantitiesAndUnits() {
         val engine = VoiceConversationEngine()
         engine.parse("فاکتور خرید")
