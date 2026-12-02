@@ -118,6 +118,9 @@ class MainActivity : Activity() {
     private var pendingVoiceField: EditText? = null
     private lateinit var offlineSpeech: OfflinePersianSpeech
     private lateinit var offlineTts: OfflinePersianTts
+    private lateinit var handsFreeButton: Button
+    private var handsFreeEnabled = false
+    private var assistantForeground = false
     private val voiceEngine = VoiceAssistantSession.engine
     private lateinit var db: Db
     private lateinit var body: LinearLayout
@@ -169,6 +172,21 @@ override fun onCreate(savedInstanceState: Bundle?) {
         isAllCaps = false
         setOnClickListener { startVoiceInput(null) }
     })
+    handsFreeButton = Button(this).apply {
+        isAllCaps = false
+        text = "مکالمه پیوسته: خاموش"
+        setOnClickListener {
+            handsFreeEnabled = !handsFreeEnabled
+            updateHandsFreeButton()
+            if (handsFreeEnabled) beginHandsFreeListening(showMessage = true)
+            else {
+                offlineSpeech.stopListening()
+                offlineTts.stop()
+                toast("مکالمه پیوسته خاموش شد.")
+            }
+        }
+    }
+    header.addView(handsFreeButton)
 
     root.addView(
         header,
@@ -201,6 +219,9 @@ override fun onCreate(savedInstanceState: Bundle?) {
         onFailure = { message ->
             pendingVoiceField = null
             toast(message)
+        },
+        onListeningTimeout = {
+            if (handsFreeEnabled && assistantForeground) beginHandsFreeListening(showMessage = false)
         }
     )
     offlineTts = OfflinePersianTts(applicationContext) { message -> toast(message) }
@@ -1144,8 +1165,17 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        assistantForeground = true
+        if (handsFreeEnabled && ::offlineSpeech.isInitialized) {
+            beginHandsFreeListening(showMessage = false)
+        }
+    }
+
     override fun onPause() {
         // Microphone and speech playback must never continue after this screen leaves foreground.
+        assistantForeground = false
         if (::offlineSpeech.isInitialized) offlineSpeech.stopListening()
         if (::offlineTts.isInitialized) offlineTts.stop()
         super.onPause()
@@ -1251,8 +1281,26 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
     private fun assistantReply(s: String) {
         toast(s)
-        if (::offlineTts.isInitialized) offlineTts.speak(s)
+        if (::offlineTts.isInitialized) {
+            offlineTts.speak(s) {
+                if (handsFreeEnabled && assistantForeground) beginHandsFreeListening(showMessage = false)
+            }
+        }
     }
+
+    private fun updateHandsFreeButton() {
+        if (::handsFreeButton.isInitialized) {
+            handsFreeButton.text = if (handsFreeEnabled) "مکالمه پیوسته: روشن (برای توقف بزن)" else "مکالمه پیوسته: خاموش"
+        }
+    }
+
+    private fun beginHandsFreeListening(showMessage: Boolean) {
+        if (!handsFreeEnabled || !assistantForeground || isFinishing || isDestroyed) return
+        pendingVoiceField = null
+        if (showMessage) toast("مکالمه پیوستهٔ آفلاین روشن شد؛ صحبت کن.")
+        offlineSpeech.start()
+    }
+
     private fun startVoiceInput(target: EditText? = null) {
         pendingVoiceField = target
         toast("تشخیص گفتار فارسی آفلاین؛ صحبت کن")
@@ -1263,9 +1311,11 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         val command = voiceEngine.parse(raw)
         when (command) {
             is VoiceConversationEngine.Command.StopSpeaking -> {
+                handsFreeEnabled = false
+                updateHandsFreeButton()
                 offlineSpeech.stopListening()
                 offlineTts.stop()
-                toast("متوقف شد.")
+                toast("مکالمه متوقف شد.")
             }
             is VoiceConversationEngine.Command.Cancel -> assistantReply("مکالمه لغو شد.")
             is VoiceConversationEngine.Command.StartInvoice -> {
