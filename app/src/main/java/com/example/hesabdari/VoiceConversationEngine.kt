@@ -148,8 +148,8 @@ class VoiceConversationEngine {
         if (itemDraft != null) {
             if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) return Command.Answer("__ITEM_NEXT__")
             if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) return Command.Answer("__ITEM_PREVIOUS__")
-            if (t.startsWith("برو ") || t.startsWith("برو به ")) {
-                val target=t.removePrefix("برو به ").removePrefix("برو ").trim()
+            if (t.startsWith("برو ") || t.startsWith("برو به ") || t.startsWith("اصلاح ") || t.startsWith("اصلاح فیلد ")) {
+                val target=t.removePrefix("اصلاح فیلد ").removePrefix("اصلاح ").removePrefix("برو به ").removePrefix("برو ").trim()
                 val step=when {
                     target.contains("نام") || target.contains("کالا") -> ItemStep.NAME
                     target.contains("کد") -> ItemStep.CODE
