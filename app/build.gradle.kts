@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.hesabdari.newversion"
         minSdk = 23
         targetSdk = 28
-        versionCode = 7
-        versionName = "1.0.5"
+        versionCode = 8
+        versionName = "1.0.6"
 
         // The target phone (Galaxy A54) uses ARM64; omit unused emulator/x86 native runtimes.
         ndk {
