@@ -7,6 +7,8 @@ import java.util.Locale
 class VoiceConversationEngine {
     enum class Kind { SALE, PURCHASE }
     enum class Step { CUSTOMER, PHONE, ITEM, QUANTITY, PRICE, PAYMENT, DUE_DAYS, CONFIRMATION }
+    enum class ItemStep { NAME, CODE, BUY_PRICE, SELL_PRICE, STOCK, UNIT, CONFIRMATION }
+    data class ItemDraft(var name:String?=null, var code:String?=null, var buyPrice:Long?=null, var sellPrice:Long?=null, var stock:Double?=null, var unit:String?=null, var step:ItemStep=ItemStep.NAME)
     enum class Section { HOME, ITEMS, CONTACTS, SALES, PURCHASES, CASH, CHECKS, INSTALLMENTS, REPORTS, LEDGER, TRIAL_BALANCE, ACCOUNTS, JOURNAL_ENTRIES }
 
     data class Draft(
@@ -34,6 +36,7 @@ class VoiceConversationEngine {
     sealed class Command {
         data class Open(val section: Section) : Command()
         data class StartInvoice(val kind: Kind) : Command()
+        object StartItemRegistration : Command()
         data class Answer(val text: String) : Command()
         data class Navigate(val step: Step) : Command()
         object Next : Command()
@@ -45,6 +48,8 @@ class VoiceConversationEngine {
     }
 
     var draft: Draft? = null
+        private set
+    var itemDraft: ItemDraft? = null
         private set
 
     fun normalize(input: String): String {
@@ -65,9 +70,15 @@ class VoiceConversationEngine {
     fun parse(input: String): Command {
         val t = normalize(input)
         if (t.isBlank()) return Command.Unknown
+        if (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید")) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
         if (listOf("صبر کن", "بس کن", "ساکت شو", "قطع کن").any { t.contains(it) }) return Command.StopSpeaking
         if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
         if (t in listOf("لغو", "انصراف", "بی خیال")) { draft = null; return Command.Cancel }
+        if (itemDraft != null) {
+            if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) { moveItem(1); return Command.Answer("__ITEM_PROMPT__") }
+            if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) { moveItem(-1); return Command.Answer("__ITEM_PROMPT__") }
+            if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
+        }
         if (draft != null) {
             if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) return Command.Next
             if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) return Command.Previous
@@ -165,7 +176,38 @@ class VoiceConversationEngine {
         }
     }
 
-    fun clear() { draft = null }
+    fun acceptItemAnswer(raw:String):String {
+        val d=itemDraft ?: return "فرم ثبت کالا فعال نیست."
+        val a=raw.trim()
+        if(a.isBlank()) return promptForItem(d.step)
+        when(d.step) {
+            ItemStep.NAME -> { d.name=a; d.step=ItemStep.CODE }
+            ItemStep.CODE -> { d.code=a.takeUnless { normalize(it) in listOf("رد شو","بدون کد","ندارد") }; d.step=ItemStep.BUY_PRICE }
+            ItemStep.BUY_PRICE -> { val n=parseNumber(a); if(n==null||n<0) return "قیمت خرید معتبر نیست؛ دوباره بگو."; d.buyPrice=n; d.step=ItemStep.SELL_PRICE }
+            ItemStep.SELL_PRICE -> { val n=parseNumber(a); if(n==null||n<0) return "قیمت فروش معتبر نیست؛ دوباره بگو."; d.sellPrice=n; d.step=ItemStep.STOCK }
+            ItemStep.STOCK -> { val n=parseDecimal(a) ?: parseNumber(a)?.toDouble(); if(n==null||!n.isFinite()||n<0) return "موجودی معتبر نیست؛ دوباره بگو."; d.stock=n; d.step=ItemStep.UNIT }
+            ItemStep.UNIT -> { d.unit=a.takeUnless { normalize(it) in listOf("رد شو","پیش فرض","عدد") } ?: "عدد"; d.step=ItemStep.CONFIRMATION }
+            ItemStep.CONFIRMATION -> return "برای ثبت کالا، تأیید نهایی را بگو."
+        }
+        return if(d.step==ItemStep.CONFIRMATION) "پیش‌نویس کالا: ${d.name}، کد ${d.code ?: "ندارد"}، خرید ${d.buyPrice} ریال، فروش ${d.sellPrice} ریال، موجودی ${d.stock} ${d.unit}. برای ثبت بگو تأیید."
+            else promptForItem(d.step)
+    }
+    fun moveItem(delta:Int):String {
+        val d=itemDraft ?: return "فرم ثبت کالا فعال نیست."
+        val steps=ItemStep.values().toList(); val i=steps.indexOf(d.step).coerceAtLeast(0)
+        d.step=steps[(i+delta).coerceIn(0,steps.lastIndex)]
+        return promptForItem(d.step)
+    }
+    private fun promptForItem(step:ItemStep):String=when(step) {
+        ItemStep.NAME -> "نام کالا را بگو."
+        ItemStep.CODE -> "کد کالا را بگو؛ یا بگو رد شو."
+        ItemStep.BUY_PRICE -> "قیمت خرید را به ریال بگو."
+        ItemStep.SELL_PRICE -> "قیمت فروش را به ریال بگو."
+        ItemStep.STOCK -> "موجودی اولیه را به عدد بگو."
+        ItemStep.UNIT -> "واحد کالا را بگو؛ مثلاً عدد یا کیلو."
+        ItemStep.CONFIRMATION -> "اطلاعات کالا آماده است؛ برای ثبت نهایی بگو تأیید."
+    }
+    fun clear() { draft = null; itemDraft = null }
 
     fun navigate(step: Step): String {
         val d = draft ?: return "فرم گفت‌وگویی فعالی وجود ندارد."
@@ -244,7 +286,7 @@ class VoiceConversationEngine {
             .replace(",", "")
             .replace("٬", "")
             .replace(" ", "")
-        return digits.toLongOrNull()
+        return digits.toLongOrNull() ?: parsePersianNumberWords(value)
     }
 }
 
