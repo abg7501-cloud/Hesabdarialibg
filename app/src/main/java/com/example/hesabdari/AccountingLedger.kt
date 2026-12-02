@@ -1,4 +1,4 @@
-
+ 
 package com.example.hesabdari
 
 import android.app.Activity
@@ -68,6 +68,7 @@ class LedgerActivity : Activity() {
             is VoiceConversationEngine.Command.Unknown -> message("متوجه نشدم؛ دوباره بگو.")
         }
     }
+
     private fun createTables() {
         db.execSQL("""
             CREATE TABLE IF NOT EXISTS accounts (
@@ -289,12 +290,11 @@ class LedgerActivity : Activity() {
         val cursor = db.rawQuery(
             """
             SELECT a.code, a.title,
-                COALESCE(SUM(l.debit), 0),
-                COALESCE(SUM(l.credit), 0)
+                COALESCE(SUM(CASE WHEN j.status = 'POSTED' THEN l.debit ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN j.status = 'POSTED' THEN l.credit ELSE 0 END), 0)
             FROM accounts a
             LEFT JOIN journal_lines l ON l.account_code = a.code
             LEFT JOIN journal_entries j ON j.id = l.entry_id
-                AND j.status = 'POSTED'
             GROUP BY a.code, a.title
             ORDER BY a.code
             """.trimIndent(),
