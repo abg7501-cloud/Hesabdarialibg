@@ -499,7 +499,7 @@ class VoiceConversationEngine {
         val isToman = Regex("(?:^|\\s*)(تومان|تومن)$").containsMatchIn(cleaned)
         cleaned = cleaned.replace(Regex("\\s*(ریال|ریالی|تومان|تومن|عدد|تا|کیلوگرم|کیلو|گرم|متر|بسته|کارتن|روز)$"), "").trim()
         // Speech recognition sometimes joins the conjunction to the following number word.
-        cleaned = cleaned.replace(Regex("(?<=\\s)و(?=\\S)"), "")
+        cleaned = cleaned.replace(Regex("(?<=\\s)و(?=\\S)"), " ")
         val digits = asciiDigits(cleaned)
             .replace(",", "")
             .replace("٬", "")
