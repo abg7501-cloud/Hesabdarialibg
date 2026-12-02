@@ -1594,7 +1594,16 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 systemTts?.stop()
                 toast("مکالمه متوقف شد.")
             }
-            is VoiceConversationEngine.Command.Cancel -> assistantReply("مکالمه لغو شد.")
+            is VoiceConversationEngine.Command.Cancel -> {
+                // A spoken cancel must both discard the in-memory draft and return to the dashboard.
+                voiceEngine.cancelActiveWorkflow()
+                handsFreeEnabled = false
+                updateHandsFreeButton()
+                offlineSpeech.stopListening()
+                systemTts?.stop()
+                home()
+                assistantReply("فرایند لغو شد؛ به صفحهٔ اصلی برگشتی.")
+            }
             is VoiceConversationEngine.Command.StartInvoice -> {
                 assistantReply("نام مشتری یا فروشنده را بگو.")
             }
