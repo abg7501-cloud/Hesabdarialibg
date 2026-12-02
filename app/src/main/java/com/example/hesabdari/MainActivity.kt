@@ -690,7 +690,7 @@ body.addView(
             btn("ویرایش / حذف کالا: $name") {
                 AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("ویرایش اطلاعات", "حذف کالا")){_,choice->
                     if(choice==0) {
-                        val current=db.readableDatabase.rawQuery("SELECT name,code,buy,sell,stock,unit FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())listOf(c.getString(0),c.getString(1)?:"",c.getLong(2).toString(),c.getLong(3).toString(),c.getDouble(4).toString(),c.getString(5)?:"عدد") else emptyList()}
+                        val current=db.readableDatabase.rawQuery("SELECT name,code,buy,sell,stock,unit FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())listOf(c.getString(0),c.getString(1)?:"",formatGrouped(c.getLong(2)),formatGrouped(c.getLong(3)),java.text.DecimalFormat("#,##0.###").format(c.getDouble(4)),c.getString(5)?:"عدد") else emptyList()}
                         if(current.size==6) {
                             val box=LinearLayout(this).apply{orientation=1;setPadding(18,4,18,4)}
                             val labels=listOf("نام","کد","قیمت خرید (ریال)","قیمت فروش (ریال)","موجودی","واحد")
