@@ -112,6 +112,7 @@ class MainActivity : Activity() {
         private val VOICE_REQUEST = 4105
     private var pendingVoiceField: EditText? = null
     private lateinit var offlineSpeech: OfflinePersianSpeech
+    private val voiceEngine = VoiceConversationEngine()
     private lateinit var db: Db
     private lateinit var body: LinearLayout
     private lateinit var contactResults: LinearLayout
@@ -157,6 +158,11 @@ override fun onCreate(savedInstanceState: Bundle?) {
         gravity = Gravity.RIGHT
         setPadding(0, 8, 0, 0)
     })
+    header.addView(Button(this).apply {
+        text = "🎙 دستیار صوتی"
+        isAllCaps = false
+        setOnClickListener { startVoiceInput(null) }
+    })
 
     root.addView(
         header,
@@ -184,7 +190,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         onText = { spoken ->
             val target = pendingVoiceField
             pendingVoiceField = null
-            if (target != null) target.setText(spoken) else runVoiceCommand(spoken)
+            if (target != null) target.setText(spoken) else handleAssistantUtterance(spoken)
         },
         onFailure = { message ->
             pendingVoiceField = null
@@ -1130,39 +1136,40 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         offlineSpeech.start()
     }
 
-            private fun runVoiceCommand(raw: String) {
-        val command = raw.replace("‌", " ").trim()
-
-        when {
-            command.contains("فاکتور") && command.contains("فروش") ->
-                invoice("فروش")
-            command.contains("فاکتور") && command.contains("خرید") ->
-                invoice("خرید")
-            command.contains("کالا") || command.contains("انبار") ->
-                items()
-            command.contains("مشتری") || command.contains("مخاطب") ||
-            command.contains("طرف حساب") ->
-                contacts()
-            command.contains("درآمد") || command.contains("هزینه") ||
-            command.contains("دریافت") || command.contains("پرداخت") ->
-                cash()
-            command.contains("چک") ->
-                checks()
-            command.contains("قسط") || command.contains("اقساط") ->
-                installments()
-            command.contains("گزارش") ->
-                reports()
-            command.contains("سوابق") || command.contains("تاریخچه") ->
-                invoiceHistory()
-            command.contains("دفتر") ->
-                startActivity(Intent(this, LedgerActivity::class.java))
-            command.contains("پشتیبان") || command.contains("بکاپ") ->
-                backupInfo()
-            command.contains("خانه") || command.contains("صفحه اصلی") ||
-            command.contains("بازگشت") ->
-                home()
-            else -> toast("فرمان شناخته نشد: $raw")
-            
+    private fun handleAssistantUtterance(raw: String) {
+        val command = voiceEngine.parse(raw)
+        when (command) {
+            is VoiceConversationEngine.Command.StopSpeaking -> {
+                offlineSpeech.stopListening()
+                toast("متوقف شد.")
             }
+            is VoiceConversationEngine.Command.Cancel -> toast("مکالمه لغو شد.")
+            is VoiceConversationEngine.Command.StartInvoice -> {
+                val kind = if (command.kind == VoiceConversationEngine.Kind.SALE) "فروش" else "خرید"
+                toast("پیش‌نویس فاکتور " + kind + " شروع شد. نام مشتری یا طرف حساب را بگو.")
+            }
+            is VoiceConversationEngine.Command.Open -> {
+                when (command.section) {
+                    VoiceConversationEngine.Section.HOME -> home()
+                    VoiceConversationEngine.Section.ITEMS -> items()
+                    VoiceConversationEngine.Section.CONTACTS -> contacts()
+                    VoiceConversationEngine.Section.SALES -> invoice("فروش")
+                    VoiceConversationEngine.Section.PURCHASES -> invoice("خرید")
+                    VoiceConversationEngine.Section.CASH -> cash()
+                    VoiceConversationEngine.Section.CHECKS -> checks()
+                    VoiceConversationEngine.Section.INSTALLMENTS -> installments()
+                    VoiceConversationEngine.Section.REPORTS -> reports()
+                    VoiceConversationEngine.Section.LEDGER -> startActivity(Intent(this, LedgerActivity::class.java))
+                }
+            }
+            is VoiceConversationEngine.Command.Answer -> {
+                if (voiceEngine.draft != null) toast(voiceEngine.acceptAnswer(raw))
+                else toast("فرمان شناخته نشد: " + raw)
+            }
+            is VoiceConversationEngine.Command.Confirm -> toast("این پیش‌نویس هنوز در حساب‌ها ثبت نشده است؛ ثبت نهایی باید از فرم فاکتور انجام شود.")
+            is VoiceConversationEngine.Command.Unknown -> toast("متوجه نشدم؛ دوباره بگو.")
         }
+    }
+
+    private fun runVoiceCommand(raw: String) = handleAssistantUtterance(raw)
 }
