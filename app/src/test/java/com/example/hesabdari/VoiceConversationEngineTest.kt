@@ -97,4 +97,17 @@ class VoiceConversationEngineTest {
         assertEquals(2_500_000L,engine.itemDraft!!.buyPrice)
     }
 
+    @Test
+    fun recognizesBankAccountAndTransferCommands() {
+        val engine = VoiceConversationEngine()
+        assertEquals(
+            VoiceConversationEngine.Command.Open(VoiceConversationEngine.Section.BANKS),
+            engine.parse("حساب‌های بانکی")
+        )
+        assertEquals(
+            VoiceConversationEngine.Command.Open(VoiceConversationEngine.Section.BANKS),
+            engine.parse("انتقال وجه")
+        )
+    }
+
 }
