@@ -980,7 +980,7 @@ while (c.moveToNext()) {
             arrayOf(name,d.code,d.code,d.code)
         ).use { it.moveToFirst() }
         if(duplicate) { assistantReply("کالایی با همین نام یا کد از قبل وجود دارد؛ اطلاعات را اصلاح کن."); return }
-        val preview="نام: $name\nکد: ${d.code ?: "ندارد"}\nقیمت خرید: $buy ریال\nقیمت فروش: $sell ریال\nموجودی: $stock ${d.unit ?: "عدد"}"
+        val preview="نام: $name\nکد: ${d.code ?: "ندارد"}\nقیمت خرید: ${formatGrouped(buy)} ریال\nقیمت فروش: ${formatGrouped(sell)} ریال\nموجودی: ${java.text.DecimalFormat("#,##0.###").format(stock)} ${d.unit ?: "عدد"}"
         voiceConfirmationDialogOpen = true
         val dialog = AlertDialog.Builder(this).setTitle("تأیید ثبت کالا").setMessage(preview)
             .setPositiveButton("تأیید و ذخیره") { _, _ ->
