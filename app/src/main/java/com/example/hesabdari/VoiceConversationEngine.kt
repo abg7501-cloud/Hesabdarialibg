@@ -149,3 +149,9 @@ class VoiceConversationEngine {
         return digits.replace(",", "").replace("٬", "").replace(" ", "").toLongOrNull()
     }
 }
+
+
+/** Shared dialogue state survives navigation between app activities. */
+object VoiceAssistantSession {
+    val engine: VoiceConversationEngine = VoiceConversationEngine()
+}
