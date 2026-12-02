@@ -38,10 +38,10 @@ import android.util.Base64
 import android.view.*
 import android.widget.*
 
-class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 5) {
+class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 6) {
     override fun onCreate(d: SQLiteDatabase) {
         d.execSQL("CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT,address TEXT,kind TEXT)")
-        d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد')")
+        d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد',active INTEGER NOT NULL DEFAULT 1)")
         d.execSQL("CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP,payment_method TEXT NOT NULL DEFAULT 'نامشخص',due_days INTEGER,party_phone TEXT)")
         d.execSQL("CREATE TABLE invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER,item_id INTEGER,item_name TEXT,qty REAL,price INTEGER,line_total INTEGER)")
         d.execSQL("CREATE TABLE cash(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,title TEXT,party TEXT,amount INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP)")
@@ -68,6 +68,9 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 5) {
         if (old < 5) {
             d.execSQL("CREATE TABLE IF NOT EXISTS bank_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT,bank_name TEXT NOT NULL,title TEXT NOT NULL UNIQUE,account_number TEXT,opening_balance INTEGER NOT NULL DEFAULT 0,balance INTEGER NOT NULL DEFAULT 0)")
             d.execSQL("CREATE TABLE IF NOT EXISTS bank_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,account_id INTEGER NOT NULL,kind TEXT NOT NULL,amount INTEGER NOT NULL,description TEXT,party TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(account_id) REFERENCES bank_accounts(id))")
+        }
+        if (old < 6) {
+            d.execSQL("ALTER TABLE items ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
         }
         if (old < 3) {
             d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
@@ -648,8 +651,8 @@ private fun home() {
             }
         }}
         val itemRows=mutableListOf<Pair<Long,String>>()
-        db.readableDatabase.rawQuery("SELECT id,name FROM items ORDER BY name",null).use{c->while(c.moveToNext())itemRows.add(Pair(c.getLong(0),c.getString(1)))}
-        for ((id,name) in itemRows) {
+        db.readableDatabase.rawQuery("SELECT id,name,active FROM items ORDER BY active DESC,name",null).use{c->while(c.moveToNext())itemRows.add(Triple(c.getLong(0),c.getString(1),c.getInt(2)==1))}
+        for ((id,name,isActive) in itemRows) {
             val details=db.readableDatabase.rawQuery("SELECT code,buy,sell,stock,unit,avg_cost FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())"کد ${c.getString(0)?.takeIf { it.isNotBlank() } ?: "ندارد"} | شناسه $id | $name | موجودی ${java.text.DecimalFormat("#,##0.###").format(c.getDouble(3))} ${c.getString(4)} | خرید ${formatGrouped(c.getLong(1))} ریال | فروش ${formatGrouped(c.getLong(2))} ریال | میانگین بهای تمام‌شده ${formatGrouped(c.getDouble(5).toLong())} ریال" else name}
             
 val itemCard = LinearLayout(this).apply {
@@ -664,7 +667,7 @@ val itemCard = LinearLayout(this).apply {
 }
 
 itemCard.addView(TextView(this).apply {
-    text = "📦 $name"
+    text = "${if (isActive) "📦" else "⏸"} $name${if (isActive) "" else " (غیرفعال)"}"
     textSize = 17f
     setTypeface(Typeface.DEFAULT, Typeface.BOLD)
     setTextColor(0xFF174D3C.toInt())
@@ -688,7 +691,7 @@ body.addView(
 )
 
             btn("ویرایش / حذف کالا: $name") {
-                AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("ویرایش اطلاعات", "حذف کالا")){_,choice->
+                AlertDialog.Builder(this).setTitle(name).setItems(arrayOf("ویرایش اطلاعات", "حذف کالا", if (isActive) "غیرفعال‌سازی کالا" else "فعال‌سازی کالا")){_,choice->
                     if(choice==0) {
                         val current=db.readableDatabase.rawQuery("SELECT name,code,buy,sell,stock,unit FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())listOf(c.getString(0),c.getString(1)?:"",formatGrouped(c.getLong(2)),formatGrouped(c.getLong(3)),java.text.DecimalFormat("#,##0.###").format(c.getDouble(4)),c.getString(5)?:"عدد") else emptyList()}
                         if(current.size==6) {
@@ -740,7 +743,7 @@ body.addView(
                             }
                             editDialog.show()
                         }
-                    } else {
+                    } else if (choice==1) {
                         val stock=db.readableDatabase.rawQuery("SELECT stock FROM items WHERE id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())c.getDouble(0) else 0.0}
                         val used=db.readableDatabase.rawQuery("SELECT COUNT(*) FROM invoice_lines WHERE item_id=?",arrayOf(id.toString())).use{c->if(c.moveToFirst())c.getLong(0) else 0L}
                         if(stock!=0.0||used>0) {
@@ -775,6 +778,27 @@ body.addView(
                                 }
                                 .show()
                         }
+                    } else {
+                        val newActive = if (isActive) 0 else 1
+                        val label = if (isActive) "غیرفعال" else "فعال"
+                        AlertDialog.Builder(this)
+                            .setTitle(if (isActive) "غیرفعال‌سازی کالا" else "فعال‌سازی کالا")
+                            .setMessage("کالای «$name» $label شود؟ سوابق و موجودی آن حفظ می‌شود.")
+                            .setNegativeButton("انصراف", null)
+                            .setPositiveButton(if (isActive) "غیرفعال‌سازی" else "فعال‌سازی") { _, _ ->
+                                try {
+                                    val changed = db.writableDatabase.update(
+                                        "items",
+                                        android.content.ContentValues().apply { put("active", newActive) },
+                                        "id=? AND active=?",
+                                        arrayOf(id.toString(), if (isActive) "1" else "0")
+                                    )
+                                    if (changed > 0) toast("وضعیت کالا تغییر کرد") else toast("وضعیت کالا تغییر نکرد؛ دوباره فهرست را بررسی کن")
+                                    items()
+                                } catch (e: Exception) {
+                                    toast("تغییر وضعیت انجام نشد: ${e.message ?: "خطای نامشخص"}")
+                                }
+                            }.show()
                     }
                 }.show()
             }
@@ -894,7 +918,7 @@ while (c.moveToNext()) {
     private fun invoice(kind:String) {
         val d=db.writableDatabase
         val available=mutableListOf<Triple<Long,String,Double>>()
-        d.rawQuery("SELECT id,name,stock FROM items ORDER BY name",null).use { c ->
+        d.rawQuery("SELECT id,name,stock FROM items WHERE active=1 ORDER BY name",null).use { c ->
             while(c.moveToNext()) available.add(Triple(c.getLong(0),c.getString(1),c.getDouble(2)))
         }
         if(available.isEmpty()) {
@@ -1114,7 +1138,7 @@ while (c.moveToNext()) {
         val kind = if (draft.kind == VoiceConversationEngine.Kind.SALE) "فروش" else "خرید"
         val d = db.writableDatabase
         val matches = mutableListOf<Triple<Long, String, Pair<Double, Double>>>()
-        d.rawQuery("SELECT id,name,stock,avg_cost FROM items ORDER BY name", null).use { c ->
+        d.rawQuery("SELECT id,name,stock,avg_cost FROM items WHERE active=1 ORDER BY name", null).use { c ->
             while (c.moveToNext()) {
                 val name = c.getString(1)
                 if (voiceEngine.normalize(name) == voiceEngine.normalize(itemName)) {
