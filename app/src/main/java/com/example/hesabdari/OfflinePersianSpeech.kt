@@ -16,7 +16,8 @@ import org.vosk.android.StorageService
 class OfflinePersianSpeech(
     private val activity: Activity,
     private val onText: (String) -> Unit,
-    private val onFailure: (String) -> Unit
+    private val onFailure: (String) -> Unit,
+    private val onTimeout: () -> Unit = {}
 ) : RecognitionListener {
 
     companion object {
@@ -109,7 +110,10 @@ class OfflinePersianSpeech(
     }
 
     override fun onTimeout() {
-        mainHandler.post { stopListening() }
+        mainHandler.post {
+            stopListening()
+            onTimeout()
+        }
     }
 
     fun stopListening() {
