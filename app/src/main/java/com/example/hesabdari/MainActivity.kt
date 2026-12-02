@@ -924,6 +924,153 @@ private fun invoiceHistory() {
             }
         }.show()
     }
+    private fun bankAccounts() {
+        body.removeAllViews()
+        body.addView(txt("حساب‌های بانکی و گردش حساب", 20, true))
+        body.addView(txt("اطلاعات حساب‌ها و تراکنش‌ها فقط در پایگاه داده محلی برنامه نگهداری می‌شود.", 13))
+
+        btn("افزودن حساب بانکی") {
+            ask("حساب بانکی جدید", listOf("نام بانک", "عنوان دلخواه حساب", "شماره حساب (اختیاری)", "موجودی افتتاحیه به ریال")) { v ->
+                val opening = v[3].toLongOrNull()
+                if (v[0].isBlank() || v[1].isBlank() || opening == null || opening < 0L) {
+                    toast("نام بانک، عنوان حساب و موجودی غیرمنفی معتبر لازم است")
+                    return@ask
+                }
+                try {
+                    db.writableDatabase.execSQL(
+                        "INSERT INTO bank_accounts(bank_name,title,account_number,opening_balance,balance) VALUES(?,?,?,?,?)",
+                        arrayOf(v[0].trim(), v[1].trim(), v[2].trim().ifBlank { null }, opening, opening)
+                    )
+                    toast("حساب بانکی ثبت شد")
+                    bankAccounts()
+                } catch (_: Exception) {
+                    toast("عنوان حساب تکراری است یا اطلاعات قابل ثبت نیست")
+                }
+            }
+        }
+
+        btn("ثبت واریز یا برداشت") {
+            val rows = mutableListOf<Pair<Long, String>>()
+            db.readableDatabase.rawQuery("SELECT id,title FROM bank_accounts ORDER BY title", null).use { cur ->
+                while (cur.moveToNext()) rows.add(Pair(cur.getLong(0), cur.getString(1)))
+            }
+            if (rows.isEmpty()) { toast("ابتدا یک حساب بانکی اضافه کن"); return@btn }
+            AlertDialog.Builder(this).setTitle("انتخاب حساب").setItems(rows.map { it.second }.toTypedArray()) { _, index ->
+                val (accountId, accountTitle) = rows[index]
+                AlertDialog.Builder(this).setTitle("نوع تراکنش").setItems(arrayOf("واریز", "برداشت")) { _, kindIndex ->
+                    val kind = if (kindIndex == 0) "واریز" else "برداشت"
+                    ask("$kind از/به $accountTitle", listOf("مبلغ به ریال", "شرح تراکنش", "طرف حساب (اختیاری)")) { values ->
+                        val amount = values[0].toLongOrNull()
+                        if (amount == null || amount <= 0L || values[1].isBlank()) {
+                            toast("مبلغ مثبت و شرح تراکنش لازم است")
+                            return@ask
+                        }
+                        val database = db.writableDatabase
+                        database.beginTransaction()
+                        try {
+                            val current = database.rawQuery("SELECT balance FROM bank_accounts WHERE id=?", arrayOf(accountId.toString())).use { cur ->
+                                if (cur.moveToFirst()) cur.getLong(0) else null
+                            }
+                            if (current == null || (kind == "برداشت" && current < amount)) {
+                                toast("حساب پیدا نشد یا موجودی برای برداشت کافی نیست")
+                                return@ask
+                            }
+                            val delta = if (kind == "واریز") amount else -amount
+                            database.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(delta, accountId))
+                            database.execSQL(
+                                "INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)",
+                                arrayOf(accountId, kind, amount, values[1].trim(), values[2].trim())
+                            )
+                            database.setTransactionSuccessful()
+                            toast("$kind بانکی ثبت شد")
+                        } finally {
+                            database.endTransaction()
+                        }
+                        bankAccounts()
+                    }
+                }.show()
+            }.show()
+        }
+
+        btn("انتقال وجه بین حساب‌ها") {
+            ask("انتقال بین حساب‌های بانکی", listOf("عنوان حساب مبدأ", "عنوان حساب مقصد", "مبلغ به ریال", "شرح (اختیاری)")) { values ->
+                val amount = values[2].toLongOrNull()
+                if (values[0].isBlank() || values[1].isBlank() || values[0].trim() == values[1].trim() || amount == null || amount <= 0L) {
+                    toast("حساب‌های متفاوت و مبلغ مثبت معتبر وارد کن")
+                    return@ask
+                }
+                val database = db.writableDatabase
+                fun accountId(title: String): Pair<Long, Long>? =
+                    database.rawQuery("SELECT id,balance FROM bank_accounts WHERE title=?", arrayOf(title.trim())).use { cur ->
+                        if (cur.moveToFirst()) Pair(cur.getLong(0), cur.getLong(1)) else null
+                    }
+                val source = accountId(values[0])
+                val destination = accountId(values[1])
+                if (source == null || destination == null || source.first == destination.first) {
+                    toast("حساب مبدأ یا مقصد پیدا نشد")
+                    return@ask
+                }
+                if (source.second < amount) {
+                    toast("موجودی حساب مبدأ کافی نیست")
+                    return@ask
+                }
+                database.beginTransaction()
+                try {
+                    database.execSQL("UPDATE bank_accounts SET balance=balance-? WHERE id=?", arrayOf(amount, source.first))
+                    database.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(amount, destination.first))
+                    database.execSQL(
+                        "INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)",
+                        arrayOf(source.first, "انتقال", amount, values[3].ifBlank { "انتقال به \${values[1]}" }, values[1].trim())
+                    )
+                    database.execSQL(
+                        "INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)",
+                        arrayOf(destination.first, "دریافت انتقال", amount, values[3].ifBlank { "انتقال از \${values[0]}" }, values[0].trim())
+                    )
+                    database.setTransactionSuccessful()
+                    toast("انتقال وجه ثبت شد")
+                } finally {
+                    database.endTransaction()
+                }
+                bankAccounts()
+            }
+        }
+
+        val rows = mutableListOf<Triple<Long, String, String>>()
+        db.readableDatabase.rawQuery("SELECT id,bank_name,title FROM bank_accounts ORDER BY title", null).use { cur ->
+            while (cur.moveToNext()) rows.add(Triple(cur.getLong(0), cur.getString(1), cur.getString(2)))
+        }
+        if (rows.isEmpty()) body.addView(txt("هنوز حساب بانکی ثبت نشده است."))
+        for ((id, bank, title) in rows) {
+            val details = db.readableDatabase.rawQuery(
+                "SELECT account_number,balance,opening_balance FROM bank_accounts WHERE id=?",
+                arrayOf(id.toString())
+            ).use { cur ->
+                if (cur.moveToFirst()) "شماره: \${cur.getString(0) ?: "ثبت نشده"} | موجودی: \${cur.getLong(1)} ریال | افتتاحیه: \${cur.getLong(2)} ریال" else ""
+            }
+            body.addView(txt("🏦 $title — $bank\\n$details", 15, true))
+            btn("گردش حساب: $title") { bankTransactions(id, title) }
+        }
+        btn("بازگشت", ::home)
+    }
+
+    private fun bankTransactions(accountId: Long, title: String) {
+        body.removeAllViews()
+        body.addView(txt("گردش حساب $title", 20, true))
+        db.readableDatabase.rawQuery(
+            "SELECT kind,amount,description,party,created FROM bank_transactions WHERE account_id=? ORDER BY id DESC LIMIT 100",
+            arrayOf(accountId.toString())
+        ).use { cur ->
+            if (!cur.moveToFirst()) body.addView(txt("تراکنشی ثبت نشده است"))
+            else do {
+                body.addView(txt(
+                    "\${cur.getString(0)} | \${cur.getLong(1)} ریال\\n\${cur.getString(2) ?: ""}\\nطرف حساب: \${cur.getString(3) ?: "—"} | \${cur.getString(4)}",
+                    14
+                ))
+            } while (cur.moveToNext())
+        }
+        btn("بازگشت به حساب‌ها", ::bankAccounts)
+    }
+
     private fun checks() {
         body.removeAllViews(); body.addView(txt("مدیریت چک‌ها",20,true))
         btn("ثبت چک") { ask("چک جدید", listOf("دریافتی یا پرداختی", "نام طرف حساب", "شماره چک", "مبلغ به ریال", "تاریخ سررسید")) { v ->
