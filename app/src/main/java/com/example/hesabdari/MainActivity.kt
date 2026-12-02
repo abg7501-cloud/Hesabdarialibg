@@ -1256,6 +1256,9 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                     VoiceConversationEngine.Section.LEDGER -> startActivity(Intent(this, LedgerActivity::class.java))
                 }
             }
+            is VoiceConversationEngine.Command.Next -> assistantReply(voiceEngine.move(1))
+            is VoiceConversationEngine.Command.Previous -> assistantReply(voiceEngine.move(-1))
+            is VoiceConversationEngine.Command.Navigate -> assistantReply(voiceEngine.navigate(command.step))
             is VoiceConversationEngine.Command.Answer -> {
                 if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
                 else assistantReply("فرمان شناخته نشد: " + raw)
