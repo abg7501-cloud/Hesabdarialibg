@@ -24,6 +24,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Prepare offline Persian Vosk model
+        run: |
+          mkdir -p app/src/main/assets
+          curl -L --fail --retry 3 "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip" -o /tmp/vosk-fa.zip
+          unzip -q /tmp/vosk-fa.zip -d /tmp/vosk-fa
+          mv /tmp/vosk-fa/vosk-model-small-fa-0.42 app/src/main/assets/model-fa
+          rm /tmp/vosk-fa.zip
+
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
 
