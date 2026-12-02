@@ -97,8 +97,8 @@ class VoiceConversationEngine {
             Step.PHONE -> { d.phone = a.takeUnless { normalize(it) in listOf("رد شو", "بدون شماره", "ندارد") }; d.step = Step.ITEM; return "نام کالا را بگو." }
             Step.ITEM -> { d.item = a; d.step = Step.QUANTITY; return "تعداد یا مقدار کالا را بگو." }
             Step.QUANTITY -> {
-                val n = parseNumber(a)?.toDouble()
-                if (n == null || !n.isFinite() || n <= 0.0) return "مقدار معتبر نیست؛ دوباره بگو."
+                val n = parseDecimal(a)
+                if (n == null || !n.isFinite() || n <= 0.0 || n > 1.0e12) return "مقدار معتبر نیست؛ دوباره بگو."
                 d.quantity = n; d.step = Step.PRICE; return "قیمت هر واحد را به ریال بگو."
             }
             Step.PRICE -> {
@@ -142,11 +142,30 @@ class VoiceConversationEngine {
 
     fun clear() { draft = null }
 
+    private fun asciiDigits(value: String): String = normalize(value).map {
+        when (it) {
+            in '۰'..'۹' -> ('0'.code + (it - '۰')).toChar()
+            in '٠'..'٩' -> ('0'.code + (it - '٠')).toChar()
+            else -> it
+        }
+    }.joinToString("")
+
+    private fun parseDecimal(value: String): Double? {
+        val digits = asciiDigits(value)
+            .replace("٬", "")
+            .replace(",", "")
+            .replace("٫", ".")
+            .replace(" ", "")
+        if (!digits.matches(Regex("[0-9]+(?:\\.[0-9]{1,3})?"))) return null
+        return digits.toDoubleOrNull()
+    }
+
     private fun parseNumber(value: String): Long? {
-        val digits = normalize(value).map {
-            if (it in '۰'..'۹') ('0'.code + (it - '۰')).toChar() else it
-        }.joinToString("")
-        return digits.replace(",", "").replace("٬", "").replace(" ", "").toLongOrNull()
+        val digits = asciiDigits(value)
+            .replace(",", "")
+            .replace("٬", "")
+            .replace(" ", "")
+        return digits.toLongOrNull()
     }
 }
 
