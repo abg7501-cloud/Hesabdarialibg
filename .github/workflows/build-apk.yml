@@ -1,5 +1,5 @@
 name: Build Android APK
-# Keep this workflow push-triggered on the dedicated development branch.
+# Build APK v1.2.9 after Persian numeric-input and hands-free navigation fixes.
 
 on:
   workflow_dispatch:
