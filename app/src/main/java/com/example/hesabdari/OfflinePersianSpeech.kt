@@ -16,7 +16,7 @@ import org.vosk.android.StorageService
 class OfflinePersianSpeech(
     private val activity: Activity,
     private val onText: (String) -> Unit,
-    private val onError: (String) -> Unit
+    private val onFailure: (String) -> Unit
 ) : RecognitionListener {
 
     companion object {
@@ -44,7 +44,7 @@ class OfflinePersianSpeech(
         if (grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED) {
             ensureModelAndListen()
         } else {
-            onError("برای استفاده از میکروفون، اجازهٔ ضبط صدا لازم است.")
+            onFailure("برای استفاده از میکروفون، اجازهٔ ضبط صدا لازم است.")
         }
     }
 
@@ -104,7 +104,7 @@ class OfflinePersianSpeech(
     override fun onError(exception: Exception?) {
         mainHandler.post {
             stopListening()
-            onError(exception?.message ?: "خطا در تشخیص گفتار")
+            onFailure(exception?.message ?: "خطا در تشخیص گفتار")
         }
     }
 
