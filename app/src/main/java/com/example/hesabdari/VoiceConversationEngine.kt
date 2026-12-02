@@ -93,11 +93,11 @@ class VoiceConversationEngine {
     fun parse(input: String): Command {
         val t = normalize(input)
         if (t.isBlank()) return Command.Unknown
-        if (t.contains("ثبت حساب بانکی") || t.contains("افزودن حساب بانکی") || t.contains("حساب جدید بانکی")) { bankDraft = BankDraft(BankAction.ACCOUNT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.ACCOUNT) }
-        if (t.contains("واریز بانکی") || t.contains("ثبت واریز")) { bankDraft = BankDraft(BankAction.DEPOSIT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.DEPOSIT) }
-        if (t.contains("برداشت بانکی") || t.contains("ثبت برداشت")) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
-        if (t.contains("انتقال وجه") || t.contains("انتقال بانکی")) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
-        if (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید")) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
+        if (bankDraft == null && itemDraft == null && draft == null && (t.contains("ثبت حساب بانکی") || t.contains("افزودن حساب بانکی") || t.contains("حساب جدید بانکی"))) { bankDraft = BankDraft(BankAction.ACCOUNT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.ACCOUNT) }
+        if (bankDraft == null && itemDraft == null && draft == null && (t.contains("واریز بانکی") || t.contains("ثبت واریز"))) { bankDraft = BankDraft(BankAction.DEPOSIT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.DEPOSIT) }
+        if (bankDraft == null && itemDraft == null && draft == null && (t.contains("برداشت بانکی") || t.contains("ثبت برداشت"))) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
+        if (bankDraft == null && itemDraft == null && draft == null && (t.contains("انتقال وجه") || t.contains("انتقال بانکی"))) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
+        if (bankDraft == null && itemDraft == null && draft == null && (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید"))) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
         if (listOf("صبر کن", "بس کن", "ساکت شو", "قطع کن").any { t.contains(it) }) return Command.StopSpeaking
         if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
         if (t in listOf("لغو", "انصراف", "بی خیال")) { draft = null; itemDraft = null; bankDraft = null; return Command.Cancel }
@@ -159,7 +159,7 @@ class VoiceConversationEngine {
                 if (step != null) return Command.Navigate(step)
             }
         }
-        if (t.contains("فاکتور فروش") || t.contains("فروش جدید")) {
+        // While a dialogue is active, unrelated words must never switch screens or replace the draft.\n        if (bankDraft != null || itemDraft != null || draft != null) return Command.Unknown\n\n        if (t.contains("فاکتور فروش") || t.contains("فروش جدید")) {
             draft = Draft(Kind.SALE); return Command.StartInvoice(Kind.SALE)
         }
         if (t.contains("فاکتور خرید") || t.contains("خرید جدید")) {
