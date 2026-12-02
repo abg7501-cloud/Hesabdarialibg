@@ -193,7 +193,7 @@ class VoiceConversationEngineTest {
         val engine = VoiceConversationEngine()
         assertEquals(VoiceConversationEngine.Command.StartItemRegistration, engine.parse("ثبت کالا"))
         engine.acceptItemAnswer("دفتر")
-        assertEquals(VoiceConversationEngine.Command.Unknown, engine.parse("افزودن کالا"))
+        assertEquals(VoiceConversationEngine.Command.Answer("افزودن کالا"), engine.parse("افزودن کالا"))
         assertEquals(VoiceConversationEngine.ItemStep.CODE, engine.itemDraft!!.step)
         assertEquals("قیمت خرید را به ریال بگو.", engine.acceptItemAnswer("رد شو"))
 
@@ -202,7 +202,7 @@ class VoiceConversationEngineTest {
             VoiceConversationEngine.Command.StartBankAction(VoiceConversationEngine.BankAction.DEPOSIT),
             engine.parse("واریز بانکی")
         )
-        assertEquals(VoiceConversationEngine.Command.Unknown, engine.parse("ثبت کالا"))
+        assertEquals(VoiceConversationEngine.Command.Answer("ثبت کالا"), engine.parse("ثبت کالا"))
         assertEquals(VoiceConversationEngine.BankStep.ACCOUNT, engine.bankDraft!!.step)
     }
 
@@ -211,8 +211,9 @@ class VoiceConversationEngineTest {
         val engine = VoiceConversationEngine()
         engine.parse("فاکتور فروش")
         engine.acceptAnswer("مشتری")
-        assertEquals(VoiceConversationEngine.Command.Unknown, engine.parse("گزارش فروش"))
+        assertEquals(VoiceConversationEngine.Command.Answer("گزارش فروش"), engine.parse("گزارش فروش"))
         assertEquals(VoiceConversationEngine.Step.PHONE, engine.draft!!.step)
     }
 
 }
+
