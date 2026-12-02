@@ -48,6 +48,9 @@ jobs:
           python scripts/prepare_persian_tts.py --model /tmp/fa_IR-mana-medium.onnx --config /tmp/fa_IR-mana-medium.onnx.json --output-dir app/src/main/assets/tts-fa
           rm /tmp/fa_IR-mana-medium.onnx /tmp/fa_IR-mana-medium.onnx.json
 
+      - name: Run unit tests
+        run: gradle --no-daemon :app:testDebugUnitTest
+
       - name: Restore persistent APK signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -59,9 +62,6 @@ jobs:
             echo "Missing ANDROID_KEYSTORE_BASE64. Refusing to publish an APK with a temporary certificate." >&2
             exit 1
           fi
-
-      - name: Run unit tests
-        run: gradle --no-daemon :app:testDebugUnitTest
 
       - name: Build APK
         env:
