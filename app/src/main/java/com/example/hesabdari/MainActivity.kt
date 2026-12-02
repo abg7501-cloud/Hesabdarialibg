@@ -953,8 +953,11 @@ while (c.moveToNext()) {
                                         put("item_name",line.name); put("qty",line.qty)
                                         put("price",line.price); put("line_total",line.total)
                                     }
-                                    val oldStock = d.rawQuery("SELECT stock,avg_cost FROM items WHERE id=?", arrayOf(line.itemId.toString())).use { c ->
-                                        if (c.moveToFirst()) Pair(c.getDouble(0), c.getDouble(1)) else Pair(0.0, 0.0)
+                                    val oldStock = d.rawQuery("SELECT stock,avg_cost,active FROM items WHERE id=?", arrayOf(line.itemId.toString())).use { c ->
+                                        if (c.moveToFirst()) {
+                                            if (c.getInt(2) != 1) throw IllegalStateException("کالای «${line.name}» غیرفعال شده است")
+                                            Pair(c.getDouble(0), c.getDouble(1))
+                                        } else throw IllegalStateException("کالای «${line.name}» دیگر وجود ندارد")
                                     }
                                     val unitCost = if (kind == "فروش") oldStock.second.toLong().coerceAtLeast(0L) else line.price
                                     values.put("unit_cost", unitCost)
@@ -1163,9 +1166,11 @@ while (c.moveToNext()) {
             .setPositiveButton("تأیید و ثبت") { _, _ ->
                 d.beginTransaction()
                 try {
-                    val current = d.rawQuery("SELECT stock,avg_cost FROM items WHERE id=?", arrayOf(item.first.toString())).use { c ->
-                        if (c.moveToFirst()) Pair(c.getDouble(0), c.getDouble(1))
-                        else throw IllegalStateException("کالا دیگر در دسترس نیست")
+                    val current = d.rawQuery("SELECT stock,avg_cost,active FROM items WHERE id=?", arrayOf(item.first.toString())).use { c ->
+                        if (c.moveToFirst()) {
+                            if (c.getInt(2) != 1) throw IllegalStateException("این کالا غیرفعال شده است")
+                            Pair(c.getDouble(0), c.getDouble(1))
+                        } else throw IllegalStateException("کالا دیگر در دسترس نیست")
                     }
                     if (kind == "فروش" && qty > current.first) throw IllegalStateException("موجودی کالا کافی نیست")
                     val header = android.content.ContentValues().apply {
