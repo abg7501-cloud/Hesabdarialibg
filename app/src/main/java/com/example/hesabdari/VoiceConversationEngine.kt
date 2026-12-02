@@ -98,9 +98,16 @@ class VoiceConversationEngine {
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("برداشت بانکی") || t.contains("ثبت برداشت"))) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("انتقال وجه") || t.contains("انتقال بانکی"))) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
         if (bankDraft == null && itemDraft == null && draft == null && (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید"))) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
+        val cancelPhrases = listOf("لغو", "انصراف", "بی خیال", "لغو ثبت", "متوقف شو و برگرد", "متوقف شو", "متوقف کن")
+        if (cancelPhrases.any { t == it || t.contains(it) }) {
+            if (draft != null || itemDraft != null || bankDraft != null || t.contains("برگرد")) {
+                draft = null; itemDraft = null; bankDraft = null
+                return Command.Cancel
+            }
+            return Command.StopSpeaking
+        }
         if (listOf("صبر کن", "بس کن", "ساکت شو", "قطع کن").any { t.contains(it) }) return Command.StopSpeaking
         if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
-        if (t in listOf("لغو", "انصراف", "بی خیال")) { draft = null; itemDraft = null; bankDraft = null; return Command.Cancel }
         if (bankDraft != null) {
             if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) return Command.Next
             if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) return Command.Previous
