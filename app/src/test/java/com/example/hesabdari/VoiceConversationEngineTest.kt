@@ -52,6 +52,35 @@ class VoiceConversationEngineTest {
         assertEquals(VoiceConversationEngine.Command.Cancel, engine.parse("لغو"))
         assertNull(engine.draft)
     }
+
+    @Test
+    fun stopAndReturnCancelsActiveItemAndAllowsBankWorkflow() {
+        val engine = VoiceConversationEngine()
+        assertEquals(VoiceConversationEngine.Command.StartItemRegistration, engine.parse("افزودن کالا"))
+        engine.acceptItemAnswer("دفتر")
+        assertNotNull(engine.itemDraft)
+
+        assertEquals(VoiceConversationEngine.Command.Cancel, engine.parse("متوقف شو و برگرد"))
+        assertNull(engine.itemDraft)
+        assertNull(engine.bankDraft)
+        assertNull(engine.draft)
+
+        assertEquals(
+            VoiceConversationEngine.Command.StartBankAction(VoiceConversationEngine.BankAction.ACCOUNT),
+            engine.parse("ثبت حساب بانکی")
+        )
+        assertNotNull(engine.bankDraft)
+        assertNull(engine.itemDraft)
+    }
+
+    @Test
+    fun stopSpeakingWithoutActiveWorkflowDoesNotCreateDraft() {
+        val engine = VoiceConversationEngine()
+        assertEquals(VoiceConversationEngine.Command.StopSpeaking, engine.parse("متوقف شو"))
+        assertNull(engine.itemDraft)
+        assertNull(engine.bankDraft)
+    }
+
     @Test
     fun confirmationCommandIsAvailableOnlyAfterDialogueCompletes() {
         val engine = VoiceConversationEngine()
