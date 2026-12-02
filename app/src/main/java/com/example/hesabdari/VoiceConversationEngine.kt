@@ -116,7 +116,7 @@ class VoiceConversationEngine {
             return Command.Cancel
         }
         if (listOf("متوقف شو", "متوقف کن").any { t == it || t.contains(it) }) {
-            if (draft != null || itemDraft != null || bankDraft != null) {
+            if (draft != null || itemDraft != null || bankDraft != null || contactDraft != null) {
                 cancelActiveWorkflow()
                 return Command.Cancel
             }
