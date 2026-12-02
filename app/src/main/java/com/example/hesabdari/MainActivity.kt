@@ -1,6 +1,12 @@
 package com.example.hesabdari
 
 import android.app.*
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Rect
+import android.graphics.PixelFormat
+import android.graphics.ColorFilter
+import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.database.sqlite.*
 import android.database.Cursor
