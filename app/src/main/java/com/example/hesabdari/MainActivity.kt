@@ -1283,10 +1283,14 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             is VoiceConversationEngine.Command.Next -> assistantReply(voiceEngine.move(1))
             is VoiceConversationEngine.Command.Previous -> assistantReply(voiceEngine.move(-1))
             is VoiceConversationEngine.Command.Navigate -> assistantReply(voiceEngine.navigate(command.step))
+            is VoiceConversationEngine.Command.NavigateItem -> assistantReply(voiceEngine.navigateItem(command.step))
             is VoiceConversationEngine.Command.Answer -> {
                 if (voiceEngine.itemDraft != null) {
-                    if(raw=="__ITEM_PROMPT__") assistantReply(voiceEngine.moveItem(0))
-                    else assistantReply(voiceEngine.acceptItemAnswer(raw))
+                    when(raw) {
+                        "بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد" -> assistantReply(voiceEngine.moveItem(1))
+                        "قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد" -> assistantReply(voiceEngine.moveItem(-1))
+                        else -> assistantReply(voiceEngine.acceptItemAnswer(raw))
+                    }
                     if(voiceEngine.itemDraft?.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
                 } else if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
                 else assistantReply("فرمان شناخته نشد: " + raw)
