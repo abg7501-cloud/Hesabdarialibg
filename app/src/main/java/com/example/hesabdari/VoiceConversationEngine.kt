@@ -39,6 +39,7 @@ class VoiceConversationEngine {
         object StartItemRegistration : Command()
         data class Answer(val text: String) : Command()
         data class Navigate(val step: Step) : Command()
+        data class NavigateItem(val step: ItemStep) : Command()
         object Next : Command()
         object Previous : Command()
         object StopSpeaking : Command()
@@ -75,8 +76,22 @@ class VoiceConversationEngine {
         if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
         if (t in listOf("لغو", "انصراف", "بی خیال")) { draft = null; return Command.Cancel }
         if (itemDraft != null) {
-            if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) { moveItem(1); return Command.Answer("__ITEM_PROMPT__") }
-            if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) { moveItem(-1); return Command.Answer("__ITEM_PROMPT__") }
+            if (t in listOf("بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد")) return Command.Answer("__ITEM_NEXT__")
+            if (t in listOf("قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد")) return Command.Answer("__ITEM_PREVIOUS__")
+            if (t.startsWith("برو ") || t.startsWith("برو به ")) {
+                val target=t.removePrefix("برو به ").removePrefix("برو ").trim()
+                val step=when {
+                    target.contains("نام") || target.contains("کالا") -> ItemStep.NAME
+                    target.contains("کد") -> ItemStep.CODE
+                    target.contains("خرید") -> ItemStep.BUY_PRICE
+                    target.contains("فروش") || target.contains("قیمت") || target.contains("مبلغ") -> ItemStep.SELL_PRICE
+                    target.contains("موجودی") || target.contains("انبار") -> ItemStep.STOCK
+                    target.contains("واحد") -> ItemStep.UNIT
+                    target.contains("تأیید") || target.contains("تایید") || target.contains("ثبت") -> ItemStep.CONFIRMATION
+                    else -> null
+                }
+                if(step!=null) return Command.NavigateItem(step)
+            }
             if (t in listOf("تایید", "تأیید", "بله ثبت کن", "ثبت نهایی")) return Command.Confirm
         }
         if (draft != null) {
@@ -191,6 +206,11 @@ class VoiceConversationEngine {
         }
         return if(d.step==ItemStep.CONFIRMATION) "پیش‌نویس کالا: ${d.name}، کد ${d.code ?: "ندارد"}، خرید ${d.buyPrice} ریال، فروش ${d.sellPrice} ریال، موجودی ${d.stock} ${d.unit}. برای ثبت بگو تأیید."
             else promptForItem(d.step)
+    }
+    fun navigateItem(step:ItemStep):String {
+        val d=itemDraft ?: return "فرم ثبت کالا فعال نیست."
+        d.step=step
+        return promptForItem(step)
     }
     fun moveItem(delta:Int):String {
         val d=itemDraft ?: return "فرم ثبت کالا فعال نیست."
