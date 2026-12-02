@@ -32,6 +32,17 @@ jobs:
           mv /tmp/vosk-fa/vosk-model-small-fa-0.42 app/src/main/assets/model-fa
           rm /tmp/vosk-fa.zip
 
+      - name: Prepare offline Persian TTS model and runtime
+        run: |
+          mkdir -p app/libs app/src/main/assets/tts-fa
+          curl -L --fail --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar" -o app/libs/sherpa-onnx-2.0.3.aar
+          curl -L --fail --retry 3 "https://huggingface.co/MahtaFetrat/Mana-Persian-Piper/resolve/main/fa_IR-mana-medium.onnx?download=true" -o /tmp/fa_IR-mana-medium.onnx
+          echo "e390c0e74ba71fd97c49ba662ee0c6e1724b462ba2d4561698af4f564840f126  /tmp/fa_IR-mana-medium.onnx" | sha256sum -c -
+          curl -L --fail --retry 3 "https://huggingface.co/MahtaFetrat/Mana-Persian-Piper/resolve/main/fa_IR-mana-medium.onnx.json?download=true" -o /tmp/fa_IR-mana-medium.onnx.json
+          python -m pip install --quiet onnx==1.17.0
+          python scripts/prepare_persian_tts.py --model /tmp/fa_IR-mana-medium.onnx --config /tmp/fa_IR-mana-medium.onnx.json --output-dir app/src/main/assets/tts-fa
+          rm /tmp/fa_IR-mana-medium.onnx /tmp/fa_IR-mana-medium.onnx.json
+
       - name: Build APK
         run: gradle --no-daemon :app:assembleDebug
 

@@ -112,6 +112,7 @@ class MainActivity : Activity() {
         private val VOICE_REQUEST = 4105
     private var pendingVoiceField: EditText? = null
     private lateinit var offlineSpeech: OfflinePersianSpeech
+    private lateinit var offlineTts: OfflinePersianTts
     private val voiceEngine = VoiceAssistantSession.engine
     private lateinit var db: Db
     private lateinit var body: LinearLayout
@@ -197,8 +198,10 @@ override fun onCreate(savedInstanceState: Bundle?) {
             toast(message)
         }
     )
+    offlineTts = OfflinePersianTts(applicationContext) { message -> toast(message) }
     home()
     enforcePinIfConfigured()
+    offlineTts.speak("سلام. دستیار حسابداری آماده است. برای شروع، دکمهٔ میکروفون را لمس کنید.")
 }
 
     
@@ -1035,6 +1038,7 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
 
     override fun onDestroy() {
         if (::offlineSpeech.isInitialized) offlineSpeech.close()
+        if (::offlineTts.isInitialized) offlineTts.close()
         super.onDestroy()
     }
 
@@ -1130,6 +1134,10 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         home()
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
+    private fun assistantReply(s: String) {
+        toast(s)
+        if (::offlineTts.isInitialized) offlineTts.speak(s)
+    }
     private fun startVoiceInput(target: EditText? = null) {
         pendingVoiceField = target
         toast("تشخیص گفتار فارسی آفلاین؛ صحبت کن")
@@ -1141,15 +1149,16 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         when (command) {
             is VoiceConversationEngine.Command.StopSpeaking -> {
                 offlineSpeech.stopListening()
+                offlineTts.stop()
                 toast("متوقف شد.")
             }
-            is VoiceConversationEngine.Command.Cancel -> toast("مکالمه لغو شد.")
+            is VoiceConversationEngine.Command.Cancel -> assistantReply("مکالمه لغو شد.")
             is VoiceConversationEngine.Command.StartInvoice -> {
                 val kind = if (command.kind == VoiceConversationEngine.Kind.SALE) "فروش" else "خرید"
                 // This app already has a validated invoice flow with stock and cost accounting.
                 // Route voice navigation into that real form instead of keeping a disconnected draft.
                 voiceEngine.clear()
-                toast("فرم فاکتور " + kind + " باز می‌شود؛ برای ورود گفتاری از میکروفون کنار هر کادر استفاده کن.")
+                assistantReply("فرم فاکتور " + kind + " باز می‌شود؛ برای ورود گفتاری از میکروفون کنار هر کادر استفاده کن.")
                 invoice(kind)
             }
             is VoiceConversationEngine.Command.Open -> {
@@ -1167,11 +1176,11 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 }
             }
             is VoiceConversationEngine.Command.Answer -> {
-                if (voiceEngine.draft != null) toast(voiceEngine.acceptAnswer(raw))
-                else toast("فرمان شناخته نشد: " + raw)
+                if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
+                else assistantReply("فرمان شناخته نشد: " + raw)
             }
-            is VoiceConversationEngine.Command.Confirm -> toast("این پیش‌نویس هنوز در حساب‌ها ثبت نشده است؛ ثبت نهایی باید از فرم فاکتور انجام شود.")
-            is VoiceConversationEngine.Command.Unknown -> toast("متوجه نشدم؛ دوباره بگو.")
+            is VoiceConversationEngine.Command.Confirm -> assistantReply("این پیش‌نویس هنوز در حساب‌ها ثبت نشده است؛ ثبت نهایی باید از فرم فاکتور انجام شود.")
+            is VoiceConversationEngine.Command.Unknown -> assistantReply("متوجه نشدم؛ دوباره بگو.")
         }
     }
 
