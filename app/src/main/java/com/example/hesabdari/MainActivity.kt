@@ -106,8 +106,29 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 10) {
 }
 
 class MainActivity : Activity() {
+    private class BackStackLinearLayout(context: android.content.Context) : LinearLayout(context) {
+        private val history = ArrayList<List<View>>()
+        private var restoring = false
+        override fun removeAllViews() {
+            if (!restoring && childCount > 0) {
+                history.add((0 until childCount).map { getChildAt(it) })
+                if (history.size > 25) history.removeAt(0)
+            }
+            super.removeAllViews()
+        }
+        fun goBack(): Boolean {
+            if (history.isEmpty()) return false
+            val previous = history.removeAt(history.lastIndex)
+            restoring = true
+            super.removeAllViews()
+            previous.forEach { addView(it) }
+            restoring = false
+            return true
+        }
+    }
+
     private lateinit var db: Db
-    private lateinit var body: LinearLayout
+    private lateinit var body: BackStackLinearLayout
     private lateinit var contactResults: LinearLayout
     private val green = 0xFF176B50.toInt()
     
@@ -158,7 +179,7 @@ override fun onCreate(savedInstanceState: Bundle?) {
         }
     )
 
-    body = LinearLayout(this).apply {
+    body = BackStackLinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(2, 4, 2, 16)
     }
@@ -1583,6 +1604,11 @@ private fun invoiceHistory() {
         btn("بازگشت به گزارش‌ها", ::reports)
     }
 
+    @Suppress("DEPRECATION")
+    override fun onBackPressed() {
+        if (!body.goBack()) super.onBackPressed()
+    }
+
     private fun cashPeriodReport(kind: String, monthly: Boolean) {
         body.removeAllViews()
         sectionTabs("گزارش ${if (monthly) "ماهانه" else "روزانه"} ${kind}")
@@ -1602,15 +1628,15 @@ private fun invoiceHistory() {
         fun addFilterRow(label: String, control: View) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
-                gravity = Gravity.CENTER_VERTICAL; setPadding(2, 9, 2, 9)
+                gravity = Gravity.CENTER_VERTICAL; setPadding(4, 13, 4, 13)
             }
             row.addView(TextView(this).apply {
-                text = label; textSize = 15f; gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                text = label; textSize = 17f; gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
                 setTextColor(0xFF1684C8.toInt())
             }, LinearLayout.LayoutParams(0, -2, 0.9f))
-            row.addView(control, LinearLayout.LayoutParams(0, 54, 2.1f))
-            card.addView(row)
-            card.addView(View(this).apply { setBackgroundColor(0xFFE5E5E5.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+            row.addView(control, LinearLayout.LayoutParams(0, 70, 2.1f))
+            card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 5; bottomMargin = 5 })
+            card.addView(View(this).apply { setBackgroundColor(0xFFE5E5E5.toInt()) }, LinearLayout.LayoutParams(-1, 1).apply { setMargins(4, 2, 4, 2) })
         }
         val categories = mutableListOf("همه دسته بندی ها")
         db.readableDatabase.rawQuery("SELECT DISTINCT title FROM cash WHERE kind=? AND TRIM(COALESCE(title,''))<>'' ORDER BY title", arrayOf(kind)).use { c ->
@@ -1621,14 +1647,15 @@ private fun invoiceHistory() {
         }
         val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER_VERTICAL }
         val all = reportActionButton("همه", 0xFF08B879.toInt(), 0xFF009653.toInt()) { spinner.setSelection(0) }
-        all.layoutParams = LinearLayout.LayoutParams(0, 46, 0.7f).apply { setMargins(2, 0, 5, 0) }
+        all.layoutParams = LinearLayout.LayoutParams(0, 58, 0.7f).apply { setMargins(2, 0, 7, 0) }
         categoryRow.addView(all)
-        categoryRow.addView(spinner, LinearLayout.LayoutParams(0, 50, 2.3f))
+        categoryRow.addView(spinner, LinearLayout.LayoutParams(0, 64, 2.3f))
         addFilterRow("دسته بندی", categoryRow)
-        card.addView(View(this), LinearLayout.LayoutParams(-1, 8))
+        card.addView(View(this), LinearLayout.LayoutParams(-1, 10))
         fun dateButton(cal: java.util.Calendar): TextView = TextView(this).apply {
-            text = fmt.format(cal.time); textSize = 15f; gravity = Gravity.CENTER
-            setTextColor(0xFF222222.toInt()); setPadding(8, 7, 8, 7)
+            text = fmt.format(cal.time); textSize = 18f; gravity = Gravity.CENTER
+            includeFontPadding = true; singleLine = true; minHeight = 70
+            setTextColor(0xFF222222.toInt()); setPadding(14, 14, 14, 14)
             background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFE1E1E1.toInt()); cornerRadius = 9f; setStroke(1, 0xFFCCCCCC.toInt()) }
             setOnClickListener {
                 DatePickerDialog(this@MainActivity, { _, y, m, d ->
@@ -1639,11 +1666,12 @@ private fun invoiceHistory() {
         val fromField = dateButton(fromCal)
         val toField = dateButton(toCal)
         addFilterRow("تاریخ شروع", fromField)
-        card.addView(View(this), LinearLayout.LayoutParams(-1, 6))
+        card.addView(View(this), LinearLayout.LayoutParams(-1, 12))
         addFilterRow("تاریخ پایان", toField)
         body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
         val footer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(8, 12, 8, 12)
+            gravity = Gravity.CENTER; setPadding(10, 14, 10, 14)
+            minimumHeight = 78
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF35404A.toInt(), 0xFF202830.toInt()))
         }
         val go = reportActionButton("گزارش گیری", 0xFF08B879.toInt(), 0xFF009653.toInt()) {
@@ -1665,7 +1693,7 @@ private fun invoiceHistory() {
                 reportBarChart(kind, monthly, values, detailRows)
             }
         }
-        go.layoutParams = LinearLayout.LayoutParams(210, 54)
+        go.layoutParams = LinearLayout.LayoutParams(250, 68)
         footer.addView(go)
         body.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(footer, LinearLayout.LayoutParams(-1, -2))
@@ -1775,11 +1803,12 @@ private fun invoiceHistory() {
         return Button(this).apply {
             text = label
             isAllCaps = false
-            textSize = 14f
+            textSize = 18f
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            setPadding(4, 3, 4, 3)
-            minHeight = 48
+            includeFontPadding = true
+            setPadding(12, 12, 12, 12)
+            minHeight = 62
             background = android.graphics.drawable.GradientDrawable(
                 android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(colorTop, colorBottom)
