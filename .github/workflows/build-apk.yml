@@ -68,7 +68,7 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hesabdari-debug.keystore"
           echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hesabdari-debug.keystore" >> "$GITHUB_ENV"
           actual="$(keytool -list -v -keystore "$RUNNER_TEMP/hesabdari-debug.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          expected="bed91286885814c41d86112c66ac3d0901de2c41ebf62669829bce7845a5b8"
+          expected="bed91286885814c41d86112c6614ac3d0901de2c41ebf62669829bce7845a5b8"
           echo "Signing certificate SHA-256: $actual"
           if [ "$actual" != "$expected" ]; then
             echo "Signing certificate mismatch. Expected the established v1.3.1 certificate; refusing to build." >&2
@@ -92,7 +92,7 @@ jobs:
             exit 1
           fi
           actual="$("$signer" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
-          expected="bed91286885814c41d86112c66ac3d0901de2c41ebf62669829bce7845a5b8"
+          expected="bed91286885814c41d86112c6614ac3d0901de2c41ebf62669829bce7845a5b8"
           if [ "$actual" != "$expected" ]; then
             echo "Built APK certificate mismatch. Refusing to upload artifact." >&2
             exit 1
