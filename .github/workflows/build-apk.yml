@@ -25,32 +25,6 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Prepare offline Persian Vosk model
-        run: |
-          mkdir -p app/src/main/assets
-          curl -L --fail --retry 3 "https://alphacephei.com/vosk/models/vosk-model-small-fa-0.42.zip" -o /tmp/vosk-fa.zip
-          unzip -q /tmp/vosk-fa.zip -d /tmp/vosk-fa
-          mv /tmp/vosk-fa/vosk-model-small-fa-0.42 app/src/main/assets/model-fa
-          # Vosk Android StorageService requires this model marker during asset unpacking.
-          printf 'vosk-model-small-fa-0.42\n' > app/src/main/assets/model-fa/uuid
-          rm /tmp/vosk-fa.zip
-
-      - name: Set up Python for ONNX model preparation
-        uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Prepare offline Persian TTS model and runtime
-        run: |
-          mkdir -p app/libs app/src/main/assets/tts-fa
-          curl -L --fail --retry 3 "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-2.0.3.aar" -o app/libs/sherpa-onnx-2.0.3.aar
-          curl -L --fail --retry 3 "https://huggingface.co/MahtaFetrat/Mana-Persian-Piper/resolve/main/fa_IR-mana-medium.onnx?download=true" -o /tmp/fa_IR-mana-medium.onnx
-          echo "e390c0e74ba71fd97c49ba662ee0c6e1724b462ba2d4561698af4f564840f126  /tmp/fa_IR-mana-medium.onnx" | sha256sum -c -
-          curl -L --fail --retry 3 "https://huggingface.co/MahtaFetrat/Mana-Persian-Piper/resolve/main/fa_IR-mana-medium.onnx.json?download=true" -o /tmp/fa_IR-mana-medium.onnx.json
-          python -m pip install --quiet onnx==1.17.0
-          python scripts/prepare_persian_tts.py --model /tmp/fa_IR-mana-medium.onnx --config /tmp/fa_IR-mana-medium.onnx.json --output-dir app/src/main/assets/tts-fa
-          rm /tmp/fa_IR-mana-medium.onnx /tmp/fa_IR-mana-medium.onnx.json
-
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
