@@ -1648,7 +1648,41 @@ private fun invoiceHistory() {
         val c=db.readableDatabase.rawQuery("SELECT id,title,amount,due,paid_amount,status FROM installments ORDER BY due,id",null)
         while(c.moveToNext()) {
             val id=c.getLong(0); val title=c.getString(1); val amount=c.getLong(2); val paid=c.getLong(4); val remaining=(amount-paid).coerceAtLeast(0)
-            body.addView(txt("📅 قسط شماره $id | $title\nکل مبلغ: $amount ریال\nپرداخت‌شده: $paid ریال\nمانده: $remaining ریال\nسررسید: ${c.getString(3)} | وضعیت: ${c.getString(5)}", 15, true))
+            val installmentCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 14, 16, 14)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = 18f
+                    setStroke(1, 0xFFDCE9E1.toInt())
+                }
+                elevation = 2f
+            }
+            installmentCard.addView(TextView(this).apply {
+                text = "قسط شماره $id | $title"
+                textSize = 16f
+                setTextColor(0xFF174D3C.toInt())
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                gravity = Gravity.RIGHT
+            })
+            installmentCard.addView(TextView(this).apply {
+                text = "کل مبلغ: $amount ریال\nپرداخت‌شده: $paid ریال\nمانده: $remaining ریال\nسررسید: ${c.getString(3)}\nوضعیت: ${c.getString(5)}"
+                textSize = 14f
+                setTextColor(0xFF40564A.toInt())
+                gravity = Gravity.RIGHT
+                setPadding(0, 8, 0, 8)
+                setLineSpacing(3f, 1.05f)
+            })
+            val progress = if (amount > 0) ((paid.coerceAtLeast(0) * 100L) / amount).coerceIn(0L, 100L).toInt() else 0
+            installmentCard.addView(ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+                max = 100
+                this.progress = progress
+                progressTintList = android.content.res.ColorStateList.valueOf(0xFF39835F.toInt())
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(0xFFE7EEE9.toInt())
+            }, LinearLayout.LayoutParams(-1, 10))
+            body.addView(installmentCard, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = 10
+            })
             if(remaining>0) btn("ثبت پرداخت برای قسط #$id") { ask("پرداخت قسط",listOf("مبلغ پرداختی (مانده $remaining ریال)")){v->
                 val pay=v[0].toLongOrNull()
                 if(pay==null || pay<=0 || pay>remaining){toast("مبلغ باید مثبت و حداکثر برابر مانده باشد");return@ask}
