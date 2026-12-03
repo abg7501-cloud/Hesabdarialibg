@@ -15,11 +15,6 @@ class LedgerActivity : Activity() {
 
     private lateinit var db: SQLiteDatabase
     private lateinit var layout: LinearLayout
-    private lateinit var offlineSpeech: OfflinePersianSpeech
-    private lateinit var handsFreeButton: Button
-    private var handsFreeEnabled = false
-    private var assistantForeground = false
-    private val voiceEngine = VoiceAssistantSession.engine
 
     private val accounts = listOf(
         Pair(1101, "صندوق"),
@@ -48,57 +43,11 @@ class LedgerActivity : Activity() {
         super.onCreate(savedInstanceState)
         db = Db(this).writableDatabase
         createTables()
-        offlineSpeech = OfflinePersianSpeech(
-            this,
-            { spoken ->
-                handleLedgerVoice(spoken)
-                if (handsFreeEnabled && assistantForeground) offlineSpeech.start()
-            },
-            { error -> message(error) },
-            { if (handsFreeEnabled && assistantForeground) offlineSpeech.start() }
-        )
         showHome()
         when (intent.getStringExtra("voice_action")) {
             "trial_balance" -> showTrialBalance()
             "accounts" -> showAccounts()
             "entries" -> showEntries()
-        }
-    }
-
-    private fun handleLedgerVoice(spoken: String) {
-        when (val command = voiceEngine.parse(spoken)) {
-            is VoiceConversationEngine.Command.StopSpeaking -> {
-                handsFreeEnabled = false
-                if (::handsFreeButton.isInitialized) handsFreeButton.text = "مکالمه پیوسته: خاموش"
-                offlineSpeech.stopListening()
-                message("مکالمه متوقف شد.")
-            }
-            is VoiceConversationEngine.Command.Cancel -> message("مکالمه لغو شد.")
-            is VoiceConversationEngine.Command.StartInvoice -> message("پیش‌نویس فاکتور شروع شد؛ برای ادامه به صفحه اصلی برگرد.")
-            is VoiceConversationEngine.Command.StartItemRegistration -> message("برای ثبت کالا به صفحه اصلی برگرد و فرمان ثبت کالا را اجرا کن.")
-            is VoiceConversationEngine.Command.StartContactRegistration -> message("برای ثبت مخاطب به صفحه اصلی برگرد و فرمان ثبت مخاطب را اجرا کن.")
-            is VoiceConversationEngine.Command.StartBankAction -> message("برای تکمیل عملیات بانکی به صفحه اصلی برگرد.")
-            is VoiceConversationEngine.Command.StartCheckRegistration -> message("برای ثبت چک با صدا به صفحه اصلی برنامه برگرد و فرمان ثبت چک را اجرا کن.")
-            is VoiceConversationEngine.Command.NavigateBank -> message(voiceEngine.navigateBank(command.step))
-            is VoiceConversationEngine.Command.Next -> message(if (voiceEngine.bankDraft != null) voiceEngine.moveBank(1) else voiceEngine.move(1))
-            is VoiceConversationEngine.Command.Previous -> message(if (voiceEngine.bankDraft != null) voiceEngine.moveBank(-1) else voiceEngine.move(-1))
-            is VoiceConversationEngine.Command.Navigate -> message(voiceEngine.navigate(command.step))
-            is VoiceConversationEngine.Command.NavigateItem -> message(voiceEngine.navigateItem(command.step))
-            is VoiceConversationEngine.Command.Answer -> {
-                if (voiceEngine.draft != null) message(voiceEngine.acceptAnswer(spoken))
-                else message("فرمان دفتر حسابداری را بگو؛ مانند تراز آزمایشی یا فهرست حساب‌ها.")
-            }
-            is VoiceConversationEngine.Command.Confirm -> message("پیش‌نویس هنوز ثبت نشده است؛ ثبت نهایی از فرم فاکتور انجام می‌شود.")
-            is VoiceConversationEngine.Command.Open -> when (command.section) {
-                VoiceConversationEngine.Section.LEDGER -> showHome()
-                VoiceConversationEngine.Section.REPORTS, VoiceConversationEngine.Section.TRIAL_BALANCE -> showTrialBalance()
-                VoiceConversationEngine.Section.ACCOUNTS -> showAccounts()
-                VoiceConversationEngine.Section.JOURNAL_ENTRIES -> showEntries()
-                VoiceConversationEngine.Section.HOME -> finish()
-                VoiceConversationEngine.Section.BANKS -> message("مدیریت حساب‌های بانکی در صفحه اصلی برنامه قرار دارد.")
-                else -> message("این بخش در صفحه اصلی برنامه قرار دارد.")
-            }
-            is VoiceConversationEngine.Command.Unknown -> message("متوجه نشدم؛ دوباره بگو.")
         }
     }
 
@@ -169,16 +118,6 @@ class LedgerActivity : Activity() {
         }
         layout.addView(title)
 
-        addButton("🎙 دستیار صوتی", { offlineSpeech.start() })
-        handsFreeButton = Button(this).apply {
-            text = "مکالمه پیوسته: خاموش"
-            setOnClickListener {
-                handsFreeEnabled = !handsFreeEnabled
-                text = if (handsFreeEnabled) "مکالمه پیوسته: روشن (برای توقف بزن)" else "مکالمه پیوسته: خاموش"
-                if (handsFreeEnabled) offlineSpeech.start() else offlineSpeech.stopListening()
-            }
-        }
-        layout.addView(handsFreeButton)
         addButton("ثبت سند حسابداری", ::newEntry)
         addButton("مشاهده اسناد حسابداری", ::showEntries)
         addButton("تراز آزمایشی", ::showTrialBalance)
@@ -423,25 +362,4 @@ class LedgerActivity : Activity() {
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (::offlineSpeech.isInitialized) offlineSpeech.onPermissionResult(requestCode, grantResults)
-    }
-
-    override fun onResume() {
-        super.onResume()
-        assistantForeground = true
-        if (handsFreeEnabled && ::offlineSpeech.isInitialized) offlineSpeech.start()
-    }
-
-    override fun onPause() {
-        assistantForeground = false
-        if (::offlineSpeech.isInitialized) offlineSpeech.stopListening()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        if (::offlineSpeech.isInitialized) offlineSpeech.close()
-        super.onDestroy()
-    }
 }
