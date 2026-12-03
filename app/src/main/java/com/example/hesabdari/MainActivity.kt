@@ -968,7 +968,7 @@ while (c.moveToNext()) {
             AlertDialog.Builder(this).setMessage("ابتدا کالا ثبت کن.").setPositiveButton("باشه",null).show()
             return
         }
-        ask("فاکتور $kind",listOf("نام خریدار / فروشنده")){ party ->
+        ask("ثبت فاکتور $kind",listOf("نام مشتری / خریدار","روش تسویه (نقدی یا اعتباری)","تاریخ فاکتور (مثلاً ۱۴۰۵/۰۹/۱۲)","توضیحات فاکتور")){ party ->
             val checked=BooleanArray(available.size)
             AlertDialog.Builder(this).setTitle("انتخاب کالاها (امکان انتخاب چند کالا)")
                 .setMultiChoiceItems(available.map{it.second}.toTypedArray(),checked){_,which,isChecked->checked[which]=isChecked}
@@ -988,7 +988,7 @@ while (c.moveToNext()) {
                             try {
                                 var invoiceCogsTotal = 0L
                                 val header=android.content.ContentValues().apply {
-                                    put("kind",kind); put("party",party[0]); put("total",total)
+                                    put("kind",kind); put("party",party[0]); put("total",total); put("payment_method",if(party.getOrNull(1)?.contains("نقد") == true) "نقدی" else "اعتباری")
                                 }
                                 val invoiceId=d.insertOrThrow("invoices",null,header)
                                 for(line in lines) {
@@ -1024,7 +1024,7 @@ while (c.moveToNext()) {
                                         if (changed != 1) throw IllegalStateException("موجودی ${line.name} کافی نیست")
                                     }
                                 }
-                                postInvoiceJournal(d, invoiceId, kind, total, invoiceCogsTotal, party[0])
+                                postInvoiceJournal(d, invoiceId, kind, total, invoiceCogsTotal, party[0], if(party.getOrNull(1)?.contains("نقد") == true) "نقدی" else "اعتباری")
                                 d.setTransactionSuccessful()
                                 toast("فاکتور $kind با ${lines.size} قلم ثبت شد؛ مبلغ $total ریال")
                             } catch(e:Exception) {
