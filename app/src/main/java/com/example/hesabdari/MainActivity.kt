@@ -1508,8 +1508,38 @@ private fun invoiceHistory() {
             ).use { cur ->
                 if (cur.moveToFirst()) "شماره: ${cur.getString(0) ?: "ثبت نشده"} | موجودی: ${cur.getLong(1)} ریال | افتتاحیه: ${cur.getLong(2)} ریال" else ""
             }
-            body.addView(txt("🏦 $title — $bank\n$details", 15, true))
-            btn("گردش حساب: $title") { bankTransactions(id, title) }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(12, 12, 12, 12)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = 18f
+                    setStroke(1, 0xFFE0E9E3.toInt())
+                }
+            }
+            card.addView(txt("🏦 $title", 16, true))
+            card.addView(txt(bank, 13))
+            card.addView(txt(details, 14))
+            val historyButton = Button(this).apply {
+                text = "مشاهده گردش حساب"
+                isAllCaps = false
+                textSize = 14f
+                setTextColor(0xFF175B43.toInt())
+                typeface = Typeface.DEFAULT_BOLD
+                minHeight = 50
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFE5F1E9.toInt())
+                    cornerRadius = 14f
+                    setStroke(1, 0xFFD4E5D9.toInt())
+                }
+                setOnClickListener { bankTransactions(id, title) }
+            }
+            card.addView(historyButton, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = 8
+            })
+            body.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = 12
+            })
         }
         btn("بازگشت", ::home)
     }
