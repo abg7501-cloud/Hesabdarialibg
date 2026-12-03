@@ -1,5 +1,5 @@
 name: Build Android APK
-# Build APK v1.3.2 with voice check registration and preserved accounting history.
+# Build APK v1.3.3 with invoice-linked cash and bank settlements.
 
 on:
   workflow_dispatch:
