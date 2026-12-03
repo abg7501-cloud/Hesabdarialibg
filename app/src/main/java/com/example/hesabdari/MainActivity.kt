@@ -1584,17 +1584,135 @@ private fun invoiceHistory() {
     }
 
     private fun cashPeriodReport(kind: String, monthly: Boolean) {
-        val rows = mutableListOf<List<String>>()
-        val key = if (monthly) "substr(created,1,7)" else "substr(created,1,10)"
-        val dateLabel = if (monthly) "ماه" else "تاریخ"
-        db.readableDatabase.rawQuery(
-            "SELECT $key,COALESCE(SUM(amount),0),COUNT(*) FROM cash WHERE kind=? GROUP BY $key ORDER BY $key DESC",
-            arrayOf(kind)
-        ).use { c ->
-            while (c.moveToNext()) rows.add(listOf(c.getString(0).replace('-', '/'), formatGrouped(c.getLong(1)) + " ریال", c.getInt(2).toString()))
+        body.removeAllViews()
+        sectionTabs("گزارش \${if (monthly) "ماهانه" else "روزانه"} \${kind}")
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val now = java.util.Calendar.getInstance()
+        val fromCal = (now.clone() as java.util.Calendar).apply {
+            if (monthly) set(java.util.Calendar.DAY_OF_MONTH, 1)
+            else set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
         }
-        reportRows("گزارش ${if (monthly) "ماهانه" else "روزانه"} $kind ها", listOf(dateLabel, "جمع مبلغ", "تعداد"), rows,
-            if (kind == "درآمد") 0xFF15945E.toInt() else 0xFFC62828.toInt())
+        val toCal = (now.clone() as java.util.Calendar)
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(9, 8, 9, 8)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); setStroke(1, 0xFFD8D8D8.toInt()) }
+        }
+        fun addFilterRow(label: String, control: View) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
+                gravity = Gravity.CENTER_VERTICAL; setPadding(2, 5, 2, 5)
+            }
+            row.addView(TextView(this).apply {
+                text = label; textSize = 15f; gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                setTextColor(0xFF1684C8.toInt())
+            }, LinearLayout.LayoutParams(0, -2, 0.9f))
+            row.addView(control, LinearLayout.LayoutParams(0, 50, 2.1f))
+            card.addView(row)
+            card.addView(View(this).apply { setBackgroundColor(0xFFE5E5E5.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+        }
+        val categories = mutableListOf("همه دسته بندی ها")
+        db.readableDatabase.rawQuery("SELECT DISTINCT title FROM cash WHERE kind=? AND TRIM(COALESCE(title,''))<>'' ORDER BY title", arrayOf(kind)).use { c ->
+            while (c.moveToNext()) categories.add(c.getString(0))
+        }
+        val spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories)
+        }
+        val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER_VERTICAL }
+        val all = reportActionButton("همه", 0xFF08B879.toInt(), 0xFF009653.toInt()) { spinner.setSelection(0) }
+        all.layoutParams = LinearLayout.LayoutParams(0, 46, 0.7f).apply { setMargins(2, 0, 5, 0) }
+        categoryRow.addView(all)
+        categoryRow.addView(spinner, LinearLayout.LayoutParams(0, 50, 2.3f))
+        addFilterRow("دسته بندی", categoryRow)
+        fun dateButton(cal: java.util.Calendar): TextView = TextView(this).apply {
+            text = fmt.format(cal.time); textSize = 15f; gravity = Gravity.CENTER
+            setTextColor(0xFF222222.toInt()); setPadding(8, 7, 8, 7)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFE1E1E1.toInt()); cornerRadius = 9f; setStroke(1, 0xFFCCCCCC.toInt()) }
+            setOnClickListener {
+                DatePickerDialog(this@MainActivity, { _, y, m, d ->
+                    cal.set(y, m, d); text = fmt.format(cal.time)
+                }, cal.get(java.util.Calendar.YEAR), cal.get(java.util.Calendar.MONTH), cal.get(java.util.Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        val fromField = dateButton(fromCal)
+        val toField = dateButton(toCal)
+        addFilterRow("تاریخ شروع", fromField)
+        addFilterRow("تاریخ پایان", toField)
+        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        val footer = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; setPadding(8, 12, 8, 12)
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF35404A.toInt(), 0xFF202830.toInt()))
+        }
+        val go = reportActionButton("گزارش گیری", 0xFF08B879.toInt(), 0xFF009653.toInt()) {
+            val from = fromField.text.toString(); val to = toField.text.toString()
+            if (from > to) toast("تاریخ شروع نباید بعد از تاریخ پایان باشد")
+            else {
+                val selected = spinner.selectedItem?.toString() ?: "همه دسته بندی ها"
+                val group = if (monthly) "substr(created,1,7)" else "date(created)"
+                val sql = "SELECT $group,COALESCE(SUM(amount),0),COUNT(*) FROM cash WHERE kind=? AND date(created)>=date(?) AND date(created)<=date(?) AND (?='همه دسته بندی ها' OR title=?) GROUP BY $group ORDER BY $group"
+                val values = mutableListOf<Pair<String, Long>>()
+                val detailRows = mutableListOf<List<String>>()
+                db.readableDatabase.rawQuery(sql, arrayOf(kind, from, to, selected, selected)).use { c ->
+                    while (c.moveToNext()) {
+                        val label = c.getString(0).replace('-', '/'); val amount = c.getLong(1)
+                        values.add(label to amount)
+                        detailRows.add(listOf(label, formatGrouped(amount) + " ریال", c.getInt(2).toString()))
+                    }
+                }
+                reportBarChart(kind, monthly, values, detailRows)
+            }
+        }
+        go.layoutParams = LinearLayout.LayoutParams(210, 54)
+        footer.addView(go)
+        body.addView(footer, LinearLayout.LayoutParams(-1, -2))
+    }
+
+    private fun reportBarChart(kind: String, monthly: Boolean, data: List<Pair<String, Long>>, details: List<List<String>>) {
+        body.removeAllViews()
+        sectionTabs("نمودار میله ای")
+        val chartFrame = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(8, 8, 8, 8)
+            background = android.graphics.drawable.GradientDrawable().apply { setColor(Color.WHITE); setStroke(1, 0xFFD8D8D8.toInt()) }
+        }
+        val chart = object : View(this) {
+            private val grid = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFB8C2BD.toInt(); strokeWidth = 1.5f }
+            private val bar = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = if (kind == "درآمد") 0xFF009F58.toInt() else 0xFFE53935.toInt() }
+            private val labels = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF2878B9.toInt(); textSize = 25f; textAlign = android.graphics.Paint.Align.CENTER }
+            private val amounts = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { color = if (kind == "درآمد") 0xFF15945E.toInt() else 0xFFC62828.toInt(); textSize = 24f; textAlign = android.graphics.Paint.Align.CENTER }
+            override fun onDraw(canvas: android.graphics.Canvas) {
+                super.onDraw(canvas)
+                val left = 28f; val right = width - 15f; val top = 38f; val bottom = height - 90f
+                val max = (data.maxOfOrNull { it.second } ?: 0L).coerceAtLeast(1L).toFloat()
+                for (i in 0..4) { val y = bottom - (bottom - top) * i / 4f; canvas.drawLine(left, y, right, y, grid) }
+                if (data.isEmpty()) {
+                    labels.textSize = 34f; canvas.drawText("اطلاعاتی برای این بازه ثبت نشده است", width / 2f, height / 2f, labels)
+                } else {
+                    val slot = (right - left) / data.size.coerceAtLeast(1)
+                    data.forEachIndexed { index, item ->
+                        val center = left + slot * (index + 0.5f); val bw = (slot * 0.52f).coerceAtLeast(9f)
+                        val bh = (bottom - top) * item.second / max
+                        canvas.drawRect(center - bw / 2, bottom - bh, center + bw / 2, bottom, bar)
+                        canvas.drawText(formatGrouped(item.second), center, (bottom - bh - 12f).coerceAtLeast(26f), amounts)
+                        canvas.save(); canvas.rotate(-45f, center, bottom + 42f)
+                        canvas.drawText(item.first.takeLast(7), center, bottom + 42f, labels); canvas.restore()
+                    }
+                }
+            }
+        }
+        chartFrame.addView(chart, LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(chartFrame, LinearLayout.LayoutParams(-1, 0, 1f))
+        val footer = LinearLayout(this).apply {
+            gravity = Gravity.CENTER; setPadding(8, 10, 8, 10)
+            background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF35404A.toInt(), 0xFF202830.toInt()))
+        }
+        val detailsButton = reportActionButton("جزئیات گزارش", 0xFF08B879.toInt(), 0xFF009653.toInt()) {
+            reportRows("جزئیات گزارش $kind", listOf(if (monthly) "ماه" else "تاریخ", "جمع مبلغ", "تعداد"), details,
+                if (kind == "درآمد") 0xFF15945E.toInt() else 0xFFC62828.toInt())
+        }
+        detailsButton.layoutParams = LinearLayout.LayoutParams(230, 54)
+        footer.addView(detailsButton)
+        body.addView(footer, LinearLayout.LayoutParams(-1, -2))
     }
 
     private fun monthlyComparisonReport() {
