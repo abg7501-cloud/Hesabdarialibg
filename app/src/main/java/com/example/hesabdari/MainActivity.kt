@@ -1146,7 +1146,6 @@ while (c.moveToNext()) {
         ).use { it.moveToFirst() }
         if(duplicate) { assistantReply("کالایی با همین نام یا کد از قبل وجود دارد؛ اطلاعات را اصلاح کن."); return }
         val preview="نام: $name\nکد: ${d.code ?: "ندارد"}\nقیمت خرید: ${formatGrouped(buy)} ریال\nقیمت فروش: ${formatGrouped(sell)} ریال\nموجودی: ${java.text.DecimalFormat("#,##0.###").format(stock)} ${d.unit ?: "عدد"}"
-        voiceConfirmationDialogOpen = true
         val dialog = AlertDialog.Builder(this).setTitle("تأیید ثبت کالا").setMessage(preview)
             .setPositiveButton("تأیید و ذخیره") { _, _ ->
                 try {
@@ -1158,7 +1157,6 @@ while (c.moveToNext()) {
                 } catch(e:Exception) { assistantReply("ثبت کالا انجام نشد: ${e.message ?: "خطای نامشخص"}") }
             }.setNegativeButton("اصلاح",null).create()
         dialog.setOnDismissListener {
-            voiceConfirmationDialogOpen = false
         }
         dialog.show()
     }
