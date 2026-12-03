@@ -106,7 +106,6 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 10) {
 }
 
 class MainActivity : Activity() {
-    private val voiceEngine = VoiceAssistantSession.engine
     private lateinit var db: Db
     private lateinit var body: LinearLayout
     private lateinit var contactResults: LinearLayout
@@ -475,72 +474,8 @@ private fun home() {
     body.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
 }
 
-private fun voiceDraftPanel(title: String, values: List<Pair<String, String>>, current: String, cancel: () -> Unit) {
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 14, 16, 14)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFEAF4EF.toInt())
-                cornerRadius = 18f
-                setStroke(2, 0xFF2E8061.toInt())
-            }
-        }
-        panel.addView(TextView(this).apply {
-            text = title
-            textSize = 18f
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(0xFF174D3C.toInt())
-            gravity = Gravity.RIGHT
-        })
-        values.forEach { (label, value) ->
-            panel.addView(TextView(this).apply {
-                text = "$label: ${value.ifBlank { "—" }}"
-                textSize = 14f
-                setTextColor(0xFF263B32.toInt())
-                gravity = Gravity.RIGHT
-                setPadding(0, 7, 0, 2)
-            })
-        }
-        panel.addView(TextView(this).apply {
-            text = "مرحلهٔ فعلی: $current"
-            textSize = 15f
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(0xFF00695C.toInt())
-            gravity = Gravity.RIGHT
-            setPadding(0, 12, 0, 4)
-        })
-        body.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
-        val cancelButton = Button(this).apply {
-            text = "لغو ثبت و بازگشت به صفحهٔ اصلی"
-            isAllCaps = false
-            setOnClickListener { cancel() }
-        }
-        body.addView(cancelButton, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
-    }
-
     private fun items() {
         body.removeAllViews(); body.addView(txt("کالاها و موجودی",20,true))
-        voiceEngine.itemDraft?.let { d ->
-            val current = when (d.step) {
-                VoiceConversationEngine.ItemStep.NAME -> "نام کالا"
-                VoiceConversationEngine.ItemStep.CODE -> "کد کالا"
-                VoiceConversationEngine.ItemStep.BUY_PRICE -> "قیمت خرید"
-                VoiceConversationEngine.ItemStep.SELL_PRICE -> "قیمت فروش"
-                VoiceConversationEngine.ItemStep.STOCK -> "موجودی اولیه"
-                VoiceConversationEngine.ItemStep.UNIT -> "واحد کالا"
-                VoiceConversationEngine.ItemStep.CONFIRMATION -> "بررسی و تأیید نهایی"
-            }
-            voiceDraftPanel("فرم ثبت کالا — اطلاعات واردشده", listOf(
-                "نام" to (d.name ?: ""), "کد" to (d.code ?: ""),
-                "قیمت خرید" to (d.buyPrice?.let { formatGrouped(it) + " ریال" } ?: ""),
-                "قیمت فروش" to (d.sellPrice?.let { formatGrouped(it) + " ریال" } ?: ""),
-                "موجودی" to (d.stock?.let { java.text.DecimalFormat("#,##0.###").format(it) } ?: ""),
-                "واحد" to (d.unit ?: "")
-            ), current) {
-                voiceEngine.cancelActiveWorkflow()
-                home()
-            }
-        }
         btn("افزودن کالا"){ask("کالای جدید",listOf("نام کالا","کد کالا","قیمت خرید به ریال","قیمت فروش به ریال","موجودی اولیه","واحد")){v->
             val buy = parseLongField(v[2])
             val sell = parseLongField(v[3])
@@ -726,22 +661,6 @@ body.addView(
     }
     private fun contacts() {
         body.removeAllViews(); body.addView(txt("مخاطبین",20,true))
-        voiceEngine.contactDraft?.let { d ->
-            val current = when (d.step) {
-                VoiceConversationEngine.ContactStep.NAME -> "نام مخاطب"
-                VoiceConversationEngine.ContactStep.PHONE -> "شماره تماس"
-                VoiceConversationEngine.ContactStep.ADDRESS -> "نشانی"
-                VoiceConversationEngine.ContactStep.KIND -> "نوع مخاطب"
-                VoiceConversationEngine.ContactStep.CONFIRMATION -> "بررسی و تأیید نهایی"
-            }
-            voiceDraftPanel("فرم ثبت مخاطب — اطلاعات واردشده", listOf(
-                "نام" to (d.name ?: ""), "تلفن" to (d.phone ?: ""),
-                "نشانی" to (d.address ?: ""), "نوع" to (d.kind ?: "")
-            ), current) {
-                voiceEngine.cancelActiveWorkflow()
-                home()
-            }
-        }
         btn("افزودن مخاطب"){ask("مخاطب جدید",listOf("نام شخص یا شرکت","شماره تماس","نشانی","نوع: مشتری / فروشنده / هر دو")){v->
             if(v[0].isNotBlank()) db.writableDatabase.execSQL("INSERT INTO contacts(name,phone,address,kind) VALUES(?,?,?,?)",v.toTypedArray())
             contacts()
@@ -1030,224 +949,6 @@ while (c.moveToNext()) {
         btn("انصراف و بازگشت") { home() }
     }
 
-    private fun saveVoiceCheckDraft(draft: VoiceConversationEngine.CheckDraft) {
-        val kind = draft.kind?.trim().orEmpty()
-        val party = draft.party?.trim().orEmpty()
-        val amount = draft.amount
-        val due = draft.due?.trim().orEmpty()
-        if (kind !in listOf("دریافتی", "پرداختی") || party.isBlank() || amount == null || amount <= 0L || due.isBlank()) {
-            assistantReply("اطلاعات چک کامل یا معتبر نیست؛ چیزی ثبت نشد.")
-            return
-        }
-        val database = db.writableDatabase
-        try {
-            database.beginTransaction()
-            val values = android.content.ContentValues().apply {
-                put("kind", kind); put("party", party); put("number", draft.number)
-                put("amount", amount); put("due", due); put("status", "در انتظار")
-            }
-            val checkId = database.insertOrThrow("checks", null, values)
-            postCheckJournal(database, checkId, "ISSUED",
-                if (kind == "دریافتی") 1202 else 2101,
-                if (kind == "دریافتی") 1201 else 2102,
-                amount, "ثبت چک $kind شماره ${draft.number} برای $party")
-            database.setTransactionSuccessful()
-            voiceEngine.clear()
-            checks()
-            assistantReply("چک $kind به نام $party با مبلغ $amount ریال و سررسید $due ثبت شد.")
-        } catch (e: Exception) {
-            assistantReply("ثبت چک انجام نشد: ${e.message ?: "خطای پایگاه داده"}")
-        } finally {
-            if (database.inTransaction()) database.endTransaction()
-        }
-    }
-
-    /** Persists a single-item voice invoice after explicit confirmation. */
-    private fun showVoiceBankConfirmation() {
-        val d = voiceEngine.bankDraft ?: return
-        assistantReply(voiceEngine.bankPreview(d))
-    }
-
-    private fun saveVoiceBankDraft(draft: VoiceConversationEngine.BankDraft) {
-        val database = db.writableDatabase
-        try {
-            when (draft.action) {
-                VoiceConversationEngine.BankAction.ACCOUNT -> {
-                    val bank = draft.bankName?.trim().orEmpty()
-                    val title = draft.accountTitle?.trim().orEmpty()
-                    val opening = draft.openingBalance
-                    if (bank.isBlank() || title.isBlank() || opening == null || opening < 0L) {
-                        assistantReply("اطلاعات حساب بانکی کامل نیست؛ ثبت انجام نشد.")
-                        return
-                    }
-                    val duplicate = database.rawQuery("SELECT 1 FROM bank_accounts WHERE lower(trim(title))=lower(trim(?)) LIMIT 1", arrayOf(title)).use { it.moveToFirst() }
-                    if (duplicate) { assistantReply("عنوان حساب تکراری است؛ با فرمان برو عنوان حساب آن را اصلاح کن."); return }
-                    database.execSQL("INSERT INTO bank_accounts(bank_name,title,account_number,opening_balance,balance) VALUES(?,?,?,?,?)", arrayOf(bank,title,draft.accountNumber,opening,opening))
-                    voiceEngine.clear()
-                    bankAccounts()
-                    assistantReply("حساب بانکی $title ثبت شد.")
-                }
-                VoiceConversationEngine.BankAction.DEPOSIT, VoiceConversationEngine.BankAction.WITHDRAW -> {
-                    val title = draft.accountTitle?.trim().orEmpty()
-                    val amount = draft.amount
-                    if (title.isBlank() || amount == null || amount <= 0L) { assistantReply("اطلاعات تراکنش بانکی کامل نیست."); return }
-                    val account = database.rawQuery("SELECT id,balance FROM bank_accounts WHERE title=?", arrayOf(title)).use { cur -> if (cur.moveToFirst()) Pair(cur.getLong(0),cur.getLong(1)) else null }
-                    if (account == null) { assistantReply("حساب بانکی با این عنوان پیدا نشد؛ عنوان را اصلاح کن."); return }
-                    val isDeposit = draft.action == VoiceConversationEngine.BankAction.DEPOSIT
-                    if (!isDeposit && account.second < amount) { assistantReply("موجودی حساب برای برداشت کافی نیست؛ تراکنش ثبت نشد."); return }
-                    database.beginTransaction()
-                    try {
-                        val delta = if (isDeposit) amount else -amount
-                        database.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(delta,account.first))
-                        database.execSQL("INSERT INTO bank_transactions(account_id,kind,amount,description) VALUES(?,?,?,?)", arrayOf(account.first,if(isDeposit)"واریز" else "برداشت",amount,draft.description ?: "تراکنش بانکی"))
-                        database.setTransactionSuccessful()
-                    } finally { database.endTransaction() }
-                    voiceEngine.clear()
-                    bankAccounts()
-                    assistantReply(if(isDeposit) "واریز $amount ریال به $title ثبت شد." else "برداشت $amount ریال از $title ثبت شد.")
-                }
-                VoiceConversationEngine.BankAction.TRANSFER -> {
-                    val sourceTitle = draft.sourceAccount?.trim().orEmpty()
-                    val destinationTitle = draft.destinationAccount?.trim().orEmpty()
-                    val amount = draft.amount
-                    if (sourceTitle.isBlank() || destinationTitle.isBlank() || sourceTitle == destinationTitle || amount == null || amount <= 0L) {
-                        assistantReply("اطلاعات انتقال بانکی معتبر نیست.")
-                        return
-                    }
-                    val source = database.rawQuery("SELECT id,balance FROM bank_accounts WHERE title=?", arrayOf(sourceTitle)).use { cur -> if(cur.moveToFirst()) Pair(cur.getLong(0),cur.getLong(1)) else null }
-                    val destination = database.rawQuery("SELECT id FROM bank_accounts WHERE title=?", arrayOf(destinationTitle)).use { cur -> if(cur.moveToFirst()) cur.getLong(0) else null }
-                    if (source == null || destination == null || source.first == destination) { assistantReply("حساب مبدأ یا مقصد پیدا نشد."); return }
-                    if (source.second < amount) { assistantReply("موجودی حساب مبدأ کافی نیست؛ انتقال انجام نشد."); return }
-                    database.beginTransaction()
-                    try {
-                        database.execSQL("UPDATE bank_accounts SET balance=balance-? WHERE id=?", arrayOf(amount,source.first))
-                        database.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(amount,destination))
-                        database.execSQL("INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)", arrayOf(source.first,"انتقال",amount,draft.description ?: "انتقال بانکی",destinationTitle))
-                        database.execSQL("INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)", arrayOf(destination,"دریافت انتقال",amount,draft.description ?: "انتقال بانکی",sourceTitle))
-                        database.setTransactionSuccessful()
-                    } finally { database.endTransaction() }
-                    voiceEngine.clear()
-                    bankAccounts()
-                    assistantReply("انتقال $amount ریال از $sourceTitle به $destinationTitle ثبت شد.")
-                }
-            }
-        } catch (exception: Exception) {
-            assistantReply("ثبت عملیات بانکی انجام نشد: ${exception.message ?: "خطای نامشخص"}")
-        }
-    }
-
-    private fun showVoiceItemConfirmation() {
-        val d=voiceEngine.itemDraft ?: return
-        val name=d.name?.trim().orEmpty(); val buy=d.buyPrice; val sell=d.sellPrice; val stock=d.stock
-        if(name.isBlank()||buy==null||sell==null||stock==null) { assistantReply("اطلاعات کالا کامل نیست."); return }
-        val duplicate=db.readableDatabase.rawQuery(
-            "SELECT name FROM items WHERE lower(trim(name))=lower(trim(?)) OR (? IS NOT NULL AND trim(?)<>'' AND trim(code)=trim(?)) LIMIT 1",
-            arrayOf(name,d.code,d.code,d.code)
-        ).use { it.moveToFirst() }
-        if(duplicate) { assistantReply("کالایی با همین نام یا کد از قبل وجود دارد؛ اطلاعات را اصلاح کن."); return }
-        val preview="نام: $name\nکد: ${d.code ?: "ندارد"}\nقیمت خرید: ${formatGrouped(buy)} ریال\nقیمت فروش: ${formatGrouped(sell)} ریال\nموجودی: ${java.text.DecimalFormat("#,##0.###").format(stock)} ${d.unit ?: "عدد"}"
-        val dialog = AlertDialog.Builder(this).setTitle("تأیید ثبت کالا").setMessage(preview)
-            .setPositiveButton("تأیید و ذخیره") { _, _ ->
-                try {
-                    db.writableDatabase.execSQL("INSERT INTO items(name,code,buy,sell,stock,unit,avg_cost) VALUES(?,?,?,?,?,?,?)",
-                        arrayOf(name,d.code,buy,sell,stock,d.unit ?: "عدد",buy.toDouble()))
-                    voiceEngine.clear()
-                    assistantReply("کالای $name ثبت شد.")
-                    items()
-                } catch(e:Exception) { assistantReply("ثبت کالا انجام نشد: ${e.message ?: "خطای نامشخص"}") }
-            }.setNegativeButton("اصلاح",null).create()
-        dialog.setOnDismissListener {
-        }
-        dialog.show()
-    }
-
-    private fun saveVoiceInvoice(draft: VoiceConversationEngine.Draft) {
-        val party = draft.customer?.trim().orEmpty()
-        val itemName = draft.item?.trim().orEmpty()
-        val qty = draft.quantity
-        val price = draft.unitPrice
-        val total = draft.total()
-        if (party.isBlank() || itemName.isBlank() || qty == null || price == null || total == null) {
-            assistantReply("اطلاعات پیش‌نویس کامل یا معتبر نیست؛ فاکتور ثبت نشد.")
-            return
-        }
-        val kind = if (draft.kind == VoiceConversationEngine.Kind.SALE) "فروش" else "خرید"
-        val d = db.writableDatabase
-        val matches = mutableListOf<Triple<Long, String, Pair<Double, Double>>>()
-        d.rawQuery("SELECT id,name,stock,avg_cost FROM items WHERE active=1 ORDER BY name", null).use { c ->
-            while (c.moveToNext()) {
-                val name = c.getString(1)
-                if (voiceEngine.normalize(name) == voiceEngine.normalize(itemName)) {
-                    matches.add(Triple(c.getLong(0), name, Pair(c.getDouble(2), c.getDouble(3))))
-                }
-            }
-        }
-        if (matches.size != 1) {
-            assistantReply(if (matches.isEmpty()) "کالای «$itemName» در فهرست کالاها پیدا نشد؛ فاکتور ثبت نشد."
-                else "نام کالا تکراری است؛ فاکتور را از فرم معمولی ثبت کن.")
-            return
-        }
-        val item = matches.single()
-        if (kind == "فروش" && qty > item.third.first) {
-            assistantReply("موجودی ${item.second} کافی نیست؛ موجودی فعلی ${item.third.first} است.")
-            return
-        }
-        val payment = draft.payment ?: "نامشخص"
-        val dueText = draft.dueDays?.let { "، مهلت $it روز" } ?: ""
-        val preview = "نوع: فاکتور $kind\nطرف حساب: $party\nکالا: ${item.second}\nتعداد: $qty\nقیمت واحد: $price ریال\nجمع: $total ریال\nپرداخت: $payment$dueText\n\nبا تأیید شما فاکتور در پایگاه داده ثبت و موجودی کالا به‌روزرسانی می‌شود."
-        AlertDialog.Builder(this).setTitle("تأیید نهایی فاکتور صوتی").setMessage(preview)
-            .setPositiveButton("تأیید و ثبت") { _, _ ->
-                d.beginTransaction()
-                try {
-                    val current = d.rawQuery("SELECT stock,avg_cost,active FROM items WHERE id=?", arrayOf(item.first.toString())).use { c ->
-                        if (c.moveToFirst()) {
-                            if (c.getInt(2) != 1) throw IllegalStateException("این کالا غیرفعال شده است")
-                            Pair(c.getDouble(0), c.getDouble(1))
-                        } else throw IllegalStateException("کالا دیگر در دسترس نیست")
-                    }
-                    if (kind == "فروش" && qty > current.first) throw IllegalStateException("موجودی کالا کافی نیست")
-                    val header = android.content.ContentValues().apply {
-                        put("kind", kind); put("party", party); put("total", total); put("payment_method", payment)
-                        if (draft.phone != null) put("party_phone", draft.phone)
-                        if (draft.dueDays != null) put("due_days", draft.dueDays)
-                    }
-                    val invoiceId = d.insertOrThrow("invoices", null, header)
-                    val unitCost = if (kind == "فروش") current.second.toLong().coerceAtLeast(0L) else price
-                    val cogs = if (kind == "فروش") BigDecimal.valueOf(qty).multiply(BigDecimal.valueOf(unitCost))
-                        .setScale(0, RoundingMode.HALF_UP).longValueExact() else 0L
-                    val line = android.content.ContentValues().apply {
-                        put("invoice_id", invoiceId); put("item_id", item.first); put("item_name", item.second)
-                        put("qty", qty); put("price", price); put("line_total", total)
-                        put("unit_cost", unitCost); put("cogs_total", cogs)
-                    }
-                    d.insertOrThrow("invoice_lines", null, line)
-                    postInvoiceJournal(d, invoiceId, kind, total, cogs, party, payment)
-                    if (payment == "نقدی") {
-                        d.execSQL("INSERT INTO cash(kind,title,party,amount) VALUES(?,?,NULL,?)",
-                            arrayOf(if (kind == "فروش") "درآمد" else "هزینه", "پرداخت نقدی فاکتور #$invoiceId", total))
-                        d.execSQL("INSERT INTO invoice_settlements(invoice_id,amount,method,description) VALUES(?,?,?,?)",
-                            arrayOf(invoiceId, total, "نقدی", "پرداخت هنگام صدور فاکتور"))
-                    }
-                    if (kind == "خرید") {
-                        val newStock = current.first + qty
-                        val newAverage = if (newStock > 0.0) ((current.first * current.second) + (qty * price.toDouble())) / newStock else price.toDouble()
-                        d.execSQL("UPDATE items SET stock=?,avg_cost=? WHERE id=?", arrayOf(newStock, newAverage, item.first))
-                    } else {
-                        val changed = d.compileStatement("UPDATE items SET stock=stock-? WHERE id=? AND stock>=?").run {
-                            bindDouble(1, qty); bindLong(2, item.first); bindDouble(3, qty); executeUpdateDelete()
-                        }
-                        if (changed != 1) throw IllegalStateException("موجودی کالا تغییر کرده و کافی نیست")
-                    }
-                    d.setTransactionSuccessful()
-                    voiceEngine.clear()
-                    assistantReply("فاکتور $kind شماره $invoiceId با مبلغ $total ریال ثبت شد.")
-                    home()
-                } catch (e: Exception) {
-                    assistantReply("ثبت فاکتور انجام نشد: " + (e.message ?: "خطای نامشخص"))
-                } finally { d.endTransaction() }
-            }.setNegativeButton("بازگشت و اصلاح", null).show()
-    }
-
 private fun invoiceHistory() {
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
         btn("ثبت دریافت / پرداخت فاکتور", ::invoiceSettlements)
@@ -1312,29 +1013,6 @@ private fun invoiceHistory() {
     private fun bankAccounts() {
         body.removeAllViews()
         body.addView(txt("حساب‌های بانکی و گردش حساب", 20, true))
-        voiceEngine.bankDraft?.let { d ->
-            val current = when (d.step) {
-                VoiceConversationEngine.BankStep.BANK_NAME -> "نام بانک"
-                VoiceConversationEngine.BankStep.ACCOUNT_TITLE, VoiceConversationEngine.BankStep.ACCOUNT -> "عنوان حساب"
-                VoiceConversationEngine.BankStep.ACCOUNT_NUMBER -> "شماره حساب"
-                VoiceConversationEngine.BankStep.OPENING_BALANCE -> "موجودی افتتاحیه"
-                VoiceConversationEngine.BankStep.SOURCE_ACCOUNT -> "حساب مبدأ"
-                VoiceConversationEngine.BankStep.DESTINATION_ACCOUNT -> "حساب مقصد"
-                VoiceConversationEngine.BankStep.AMOUNT -> "مبلغ"
-                VoiceConversationEngine.BankStep.DESCRIPTION -> "شرح تراکنش"
-                VoiceConversationEngine.BankStep.CONFIRMATION -> "بررسی و تأیید نهایی"
-            }
-            voiceDraftPanel("فرم عملیات بانکی — اطلاعات واردشده", listOf(
-                "بانک" to (d.bankName ?: ""), "عنوان حساب" to (d.accountTitle ?: ""),
-                "شماره حساب" to (d.accountNumber ?: ""),
-                "موجودی افتتاحیه" to (d.openingBalance?.toString() ?: ""),
-                "حساب مبدأ" to (d.sourceAccount ?: ""), "حساب مقصد" to (d.destinationAccount ?: ""),
-                "مبلغ" to (d.amount?.toString() ?: ""), "شرح" to (d.description ?: "")
-            ), current) {
-                voiceEngine.cancelActiveWorkflow()
-                home()
-            }
-        }
         body.addView(txt("اطلاعات حساب‌ها و تراکنش‌ها فقط در پایگاه داده محلی برنامه نگهداری می‌شود.", 13))
 
         btn("افزودن حساب بانکی") {
@@ -2205,5 +1883,4 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         home()
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
-    private fun assistantReply(s: String) { toast(s) }
 }
