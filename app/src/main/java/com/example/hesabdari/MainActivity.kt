@@ -417,7 +417,7 @@ private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit
                 setPadding(4, 4, 4, 4)
             }
             cell(row, record[0], 0.9f, 0xFF626A66.toInt())
-            cell(row, record[1] + if (record[2].isNotBlank()) "\\n" + record[2] else "", 1.5f, 0xFF626A66.toInt())
+            cell(row, record[1] + if (record[2].isNotBlank()) "\n" + record[2] else "", 1.5f, 0xFF626A66.toInt())
             cell(row, record[3], 1.1f, color, true)
             table.addView(row)
             if (index != records.lastIndex) table.addView(View(this).apply { setBackgroundColor(0xFFE7E9E8.toInt()) }, LinearLayout.LayoutParams(-1, 1))
