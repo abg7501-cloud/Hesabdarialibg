@@ -107,11 +107,11 @@ class VoiceConversationEngine {
         if (t.isBlank()) return Command.Unknown
         if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("ثبت چک") || t.contains("چک جدید") || t.contains("چک دریافتی") || t.contains("چک پرداختی"))) { checkDraft = CheckDraft(); return Command.StartCheckRegistration }
         if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("افزودن مخاطب") || t.contains("ثبت مخاطب") || t.contains("مخاطب جدید"))) { contactDraft = ContactDraft(); return Command.StartContactRegistration }
-        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("ثبت حساب بانکی") || t.contains("افزودن حساب بانکی") || t.contains("حساب جدید بانکی"))) { bankDraft = BankDraft(BankAction.ACCOUNT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.ACCOUNT) }
-        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("واریز بانکی") || t.contains("ثبت واریز"))) { bankDraft = BankDraft(BankAction.DEPOSIT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.DEPOSIT) }
-        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("برداشت بانکی") || t.contains("ثبت برداشت"))) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
-        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("انتقال وجه") || t.contains("انتقال بانکی"))) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
-        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید"))) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
+        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("ثبت حساب بانکی") || t.contains("افزودن حساب بانکی") || t.contains("حساب جدید بانکی"))) { bankDraft = BankDraft(BankAction.ACCOUNT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.ACCOUNT) }
+        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("واریز بانکی") || t.contains("ثبت واریز"))) { bankDraft = BankDraft(BankAction.DEPOSIT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.DEPOSIT) }
+        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("برداشت بانکی") || t.contains("ثبت برداشت"))) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
+        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("انتقال وجه") || t.contains("انتقال بانکی"))) { bankDraft = BankDraft(BankAction.TRANSFER); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.TRANSFER) }
+        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("ثبت کالا") || t.contains("افزودن کالا") || t.contains("کالای جدید"))) { itemDraft = ItemDraft(); draft = null; return Command.StartItemRegistration }
         // Explicit cancellation and dashboard phrases take priority over field-answer routing.
         if (listOf(
                 "لغو", "لغو کن", "انصراف", "انصراف بده", "بی خیال", "لغو ثبت",
@@ -123,7 +123,7 @@ class VoiceConversationEngine {
             return Command.Cancel
         }
         if (listOf("متوقف شو", "متوقف کن").any { t == it || t.contains(it) }) {
-            if (draft != null || itemDraft != null || bankDraft != null || contactDraft != null) {
+            if (draft != null || itemDraft != null || bankDraft != null || contactDraft != null || checkDraft != null) {
                 cancelActiveWorkflow()
                 return Command.Cancel
             }
