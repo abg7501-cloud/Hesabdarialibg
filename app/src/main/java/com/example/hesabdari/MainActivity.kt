@@ -1602,13 +1602,13 @@ private fun invoiceHistory() {
         fun addFilterRow(label: String, control: View) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
-                gravity = Gravity.CENTER_VERTICAL; setPadding(2, 5, 2, 5)
+                gravity = Gravity.CENTER_VERTICAL; setPadding(2, 9, 2, 9)
             }
             row.addView(TextView(this).apply {
                 text = label; textSize = 15f; gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
                 setTextColor(0xFF1684C8.toInt())
             }, LinearLayout.LayoutParams(0, -2, 0.9f))
-            row.addView(control, LinearLayout.LayoutParams(0, 50, 2.1f))
+            row.addView(control, LinearLayout.LayoutParams(0, 54, 2.1f))
             card.addView(row)
             card.addView(View(this).apply { setBackgroundColor(0xFFE5E5E5.toInt()) }, LinearLayout.LayoutParams(-1, 1))
         }
@@ -1625,6 +1625,7 @@ private fun invoiceHistory() {
         categoryRow.addView(all)
         categoryRow.addView(spinner, LinearLayout.LayoutParams(0, 50, 2.3f))
         addFilterRow("دسته بندی", categoryRow)
+        card.addView(View(this), LinearLayout.LayoutParams(-1, 8))
         fun dateButton(cal: java.util.Calendar): TextView = TextView(this).apply {
             text = fmt.format(cal.time); textSize = 15f; gravity = Gravity.CENTER
             setTextColor(0xFF222222.toInt()); setPadding(8, 7, 8, 7)
@@ -1638,8 +1639,9 @@ private fun invoiceHistory() {
         val fromField = dateButton(fromCal)
         val toField = dateButton(toCal)
         addFilterRow("تاریخ شروع", fromField)
+        card.addView(View(this), LinearLayout.LayoutParams(-1, 6))
         addFilterRow("تاریخ پایان", toField)
-        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
         val footer = LinearLayout(this).apply {
             gravity = Gravity.CENTER; setPadding(8, 12, 8, 12)
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF35404A.toInt(), 0xFF202830.toInt()))
@@ -1665,6 +1667,7 @@ private fun invoiceHistory() {
         }
         go.layoutParams = LinearLayout.LayoutParams(210, 54)
         footer.addView(go)
+        body.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
         body.addView(footer, LinearLayout.LayoutParams(-1, -2))
     }
 
