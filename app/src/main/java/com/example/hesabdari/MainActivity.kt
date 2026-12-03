@@ -329,115 +329,63 @@ private fun txt(
     layoutDirection = View.LAYOUT_DIRECTION_RTL
     setPadding(16, 14, 16, 14)
     setLineSpacing(3f, 1f)
-
     if (bold) {
-        setTextColor(0xFFFFFFFF.toInt())
+        setTextColor(0xFF174D3C.toInt())
         setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-        background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-            intArrayOf(
-                0xFF2196F3.toInt(),
-                0xFF3949AB.toInt()
-            )
-        ).apply {
-            cornerRadius = 17f
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFE7F1EB.toInt())
+            cornerRadius = 16f
         }
     } else {
-        setTextColor(0xFF263B32.toInt())
+        setTextColor(0xFF34483E.toInt())
         background = android.graphics.drawable.GradientDrawable().apply {
             setColor(0xFFFFFFFF.toInt())
-            cornerRadius = 15f
-            setStroke(1, 0xFFE0EAE4.toInt())
+            cornerRadius = 14f
+            setStroke(1, 0xFFE3EBE5.toInt())
         }
     }
 }
 
-    
-
 private fun btn(s: String, f: () -> Unit) {
-    val colors = when {
-        s.contains("حذف") || s.contains("ابطال") ->
-            intArrayOf(0xFFE85D75.toInt(), 0xFFC93652.toInt())
-
-        s.contains("فروش") ->
-            intArrayOf(0xFF2196F3.toInt(), 0xFF1769AA.toInt())
-
-        s.contains("خرید") ->
-            intArrayOf(0xFFFFA726.toInt(), 0xFFEF6C00.toInt())
-
-        s.contains("کالا") || s.contains("انبار") ->
-            intArrayOf(0xFF26A69A.toInt(), 0xFF008577.toInt())
-
-        s.contains("مخاطب") || s.contains("طرف") ->
-            intArrayOf(0xFF9575CD.toInt(), 0xFF6746A5.toInt())
-
-        s.contains("گزارش") || s.contains("دفتر") ->
-            intArrayOf(0xFF5C6BC0.toInt(), 0xFF3949AB.toInt())
-
-        s.contains("ذخیره") || s.contains("افزودن") ->
-            intArrayOf(0xFF66BB6A.toInt(), 0xFF388E3C.toInt())
-
-        else ->
-            intArrayOf(0xFF42A5F5.toInt(), 0xFF1976D2.toInt())
-    }
-
+    val danger = s.contains("حذف") || s.contains("ابطال")
     val button = Button(this).apply {
         text = s
         isAllCaps = false
         textSize = 14f
-        setTextColor(0xFFFFFFFF.toInt())
+        setTextColor(if (danger) 0xFFB3263E.toInt() else 0xFF175B43.toInt())
         typeface = Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
-        setPadding(12, 13, 12, 13)
-        minHeight = 58
-
-        background = android.graphics.drawable.GradientDrawable(
-            android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT,
-            colors
-        ).apply {
-            cornerRadius = 19f
+        setPadding(14, 12, 14, 12)
+        minHeight = 54
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(if (danger) 0xFFFFEEF0.toInt() else 0xFFE5F1E9.toInt())
+            cornerRadius = 16f
+            setStroke(1, if (danger) 0xFFF3C8CF.toInt() else 0xFFD4E5D9.toInt())
         }
-
-        elevation = 5f
+        elevation = 1.5f
         setOnClickListener { f() }
     }
-
-    body.addView(
-        button,
-        LinearLayout.LayoutParams(-1, -2).apply {
-            bottomMargin = 11
-        }
-    )
+    body.addView(button, LinearLayout.LayoutParams(-1, -2).apply {
+        bottomMargin = 9
+    })
 }
 
-
-    private fun field(h: String) = EditText(this).apply {
+private fun field(h: String) = EditText(this).apply {
     hint = h
-
     val mic = MicDrawable()
-    setCompoundDrawablesWithIntrinsicBounds(
-        null, null, mic, null
-    )
+    setCompoundDrawablesWithIntrinsicBounds(null, null, mic, null)
     compoundDrawablePadding = 10
-
     setOnTouchListener { _, event ->
-        if (
-            event.action == MotionEvent.ACTION_UP &&
-            event.x >= width - paddingRight -
-            mic.intrinsicWidth - compoundDrawablePadding
-        ) {
+        if (event.action == MotionEvent.ACTION_UP &&
+            event.x >= width - paddingRight - mic.intrinsicWidth - compoundDrawablePadding) {
             startVoiceInput(this)
             true
-        } else {
-            false
-        }
-      }
-
+        } else false
+    }
     setOnLongClickListener {
         startVoiceInput(this)
         true
     }
-
     textSize = 15f
     setTextColor(0xFF19372D.toInt())
     setHintTextColor(0xFF82938A.toInt())
@@ -445,13 +393,12 @@ private fun btn(s: String, f: () -> Unit) {
     minHeight = 54
     gravity = Gravity.RIGHT
     layoutDirection = View.LAYOUT_DIRECTION_RTL
-
     background = android.graphics.drawable.GradientDrawable().apply {
         setColor(0xFFFFFFFF.toInt())
         cornerRadius = 14f
-        setStroke(2, 0xFFDCE9E1.toInt())
+        setStroke(1, 0xFFD7E4DB.toInt())
     }
- }
+}
 
 private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit) {
     val box = LinearLayout(this).apply {
