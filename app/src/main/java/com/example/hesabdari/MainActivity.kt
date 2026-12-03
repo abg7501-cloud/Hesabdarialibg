@@ -1561,16 +1561,41 @@ private fun invoiceHistory() {
                 if (database.inTransaction()) database.endTransaction()
             }
         } }
-        val cursor = db.readableDatabase.rawQuery("SELECT id,kind,party,number,amount,due,status FROM checks ORDER BY due,id",null)
+        val cursor = db.readableDatabase.rawQuery("SELECT c.id,c.kind,c.party,c.number,c.amount,c.due,c.status,COALESCE(ba.title,'') FROM checks c LEFT JOIN bank_accounts ba ON ba.id=c.bank_account_id ORDER BY c.due,c.id",null)
         while(cursor.moveToNext()) {
             val id = cursor.getLong(0)
             val kind = cursor.getString(1)
             val party = cursor.getString(2)
             val number = cursor.getString(3)
-            val amount = cursor.getLong(4)
-            val due = cursor.getString(5)
-            val status = cursor.getString(6)
-            body.addView(txt("🧾 چک شماره $id | $number\n$kind | $party\nمبلغ: $amount ریال\nسررسید: $due | وضعیت: $status", 15, true))
+            val amount = cursor.ge            val bankTitle = cursor.getString(7) ?: ""
+            val checkCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 14, 16, 14)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = 18f
+                    setStroke(1, 0xFFDCE9E1.toInt())
+                }
+                elevation = 2f
+            }
+            checkCard.addView(TextView(this).apply {
+                text = "چک شماره $id | $number"
+                textSize = 16f
+                setTextColor(0xFF174D3C.toInt())
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                gravity = Gravity.RIGHT
+            })
+            checkCard.addView(TextView(this).apply {
+                text = "$kind | $party\nمبلغ: $amount ریال\nسررسید: $due\nوضعیت: $status" + if (bankTitle.isNotBlank()) "\nحساب بانکی: $bankTitle" else ""
+                textSize = 14f
+                setTextColor(0xFF40564A.toInt())
+                gravity = Gravity.RIGHT
+                setPadding(0, 8, 0, 0)
+                setLineSpacing(3f, 1.05f)
+            })
+            body.addView(checkCard, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = 10
+            })ره $id | $number\n$kind | $party\nمبلغ: $amount ریال\nسررسید: $due | وضعیت: $status", 15, true))
             if (status == "در انتظار") {
                 btn("تغییر وضعیت چک #$id") {
                     val states = if (kind == "دریافتی") arrayOf("وصول‌شده", "برگشتی", "لغوشده")
