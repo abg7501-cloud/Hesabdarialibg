@@ -13,6 +13,22 @@ class VoiceConversationEngineTest {
     }
 
     @Test
+    fun buildsVoiceCheckDraftAndRequiresExplicitConfirmation() {
+        val engine = VoiceConversationEngine()
+        assertEquals(VoiceConversationEngine.Command.StartCheckRegistration, engine.parse("ثبت چک"))
+        assertEquals("چک دریافتی است یا پرداختی؟", engine.acceptCheckAnswer(" "))
+        assertEquals("نام طرف حساب را بگو.", engine.acceptCheckAnswer("دریافتی"))
+        assertEquals("شماره چک را بگو؛ یا بگو رد شو.", engine.acceptCheckAnswer("مشتری آزمایشی"))
+        assertEquals("مبلغ چک را به ریال بگو.", engine.acceptCheckAnswer("۱۲۳۴۵"))
+        assertEquals("تاریخ سررسید چک را بگو.", engine.acceptCheckAnswer("۲۵۶۷۸۹"))
+        val preview = engine.acceptCheckAnswer("۱۴۰۵/۱۲/۲۰")
+        org.junit.Assert.assertTrue(preview.contains("دریافتی"))
+        org.junit.Assert.assertTrue(preview.contains("12345 ریال"))
+        assertEquals(VoiceConversationEngine.CheckStep.CONFIRMATION, engine.checkDraft!!.step)
+        assertEquals(VoiceConversationEngine.Command.Confirm, engine.parse("تأیید"))
+    }
+
+    @Test
     fun buildsCreditInvoiceDraftWithPersianDecimalQuantity() {
         val engine = VoiceConversationEngine()
         assertEquals(
