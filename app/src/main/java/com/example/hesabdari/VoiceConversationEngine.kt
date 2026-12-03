@@ -9,6 +9,8 @@ class VoiceConversationEngine {
     enum class Step { CUSTOMER, PHONE, ITEM, QUANTITY, PRICE, PAYMENT, DUE_DAYS, CONFIRMATION }
     enum class ItemStep { NAME, CODE, BUY_PRICE, SELL_PRICE, STOCK, UNIT, CONFIRMATION }
     enum class ContactStep { NAME, PHONE, ADDRESS, KIND, CONFIRMATION }
+    enum class CheckStep { KIND, PARTY, NUMBER, AMOUNT, DUE, CONFIRMATION }
+    data class CheckDraft(var kind:String?=null, var party:String?=null, var number:String?=null, var amount:Long?=null, var due:String?=null, var step:CheckStep=CheckStep.KIND)
     data class ContactDraft(var name: String? = null, var phone: String? = null, var address: String? = null, var kind: String? = null, var step: ContactStep = ContactStep.NAME)
     enum class BankAction { ACCOUNT, DEPOSIT, WITHDRAW, TRANSFER }
     enum class BankStep { BANK_NAME, ACCOUNT_TITLE, ACCOUNT_NUMBER, OPENING_BALANCE, ACCOUNT, SOURCE_ACCOUNT, DESTINATION_ACCOUNT, AMOUNT, DESCRIPTION, CONFIRMATION }
@@ -58,6 +60,7 @@ class VoiceConversationEngine {
         data class StartInvoice(val kind: Kind) : Command()
         object StartItemRegistration : Command()
         object StartContactRegistration : Command()
+        object StartCheckRegistration : Command()
         data class Answer(val text: String) : Command()
         data class Navigate(val step: Step) : Command()
         data class NavigateItem(val step: ItemStep) : Command()
@@ -79,8 +82,10 @@ class VoiceConversationEngine {
         private set
     var contactDraft: ContactDraft? = null
         private set
+    var checkDraft: CheckDraft? = null
+        private set
 
-    fun cancelActiveWorkflow() { draft = null; itemDraft = null; bankDraft = null; contactDraft = null }
+    fun cancelActiveWorkflow() { draft = null; itemDraft = null; bankDraft = null; contactDraft = null; checkDraft = null }
 
     fun normalize(input: String): String {
         val mapped = buildString(input.length) {
@@ -100,7 +105,8 @@ class VoiceConversationEngine {
     fun parse(input: String): Command {
         val t = normalize(input)
         if (t.isBlank()) return Command.Unknown
-        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("افزودن مخاطب") || t.contains("ثبت مخاطب") || t.contains("مخاطب جدید"))) { contactDraft = ContactDraft(); return Command.StartContactRegistration }
+        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("ثبت چک") || t.contains("چک جدید") || t.contains("چک دریافتی") || t.contains("چک پرداختی"))) { checkDraft = CheckDraft(); return Command.StartCheckRegistration }
+        if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && checkDraft == null && (t.contains("افزودن مخاطب") || t.contains("ثبت مخاطب") || t.contains("مخاطب جدید"))) { contactDraft = ContactDraft(); return Command.StartContactRegistration }
         if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("ثبت حساب بانکی") || t.contains("افزودن حساب بانکی") || t.contains("حساب جدید بانکی"))) { bankDraft = BankDraft(BankAction.ACCOUNT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.ACCOUNT) }
         if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("واریز بانکی") || t.contains("ثبت واریز"))) { bankDraft = BankDraft(BankAction.DEPOSIT); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.DEPOSIT) }
         if (bankDraft == null && itemDraft == null && draft == null && contactDraft == null && (t.contains("برداشت بانکی") || t.contains("ثبت برداشت"))) { bankDraft = BankDraft(BankAction.WITHDRAW); draft = null; itemDraft = null; return Command.StartBankAction(BankAction.WITHDRAW) }
@@ -186,7 +192,7 @@ class VoiceConversationEngine {
         // During an active dialogue, ordinary speech is an answer for the current field.
         // Explicit navigation/cancel/confirm commands have already been handled above.
         // Do not reject valid field values as unknown commands.
-        if (bankDraft != null || itemDraft != null || draft != null || contactDraft != null) return Command.Answer(input.trim())
+        if (bankDraft != null || itemDraft != null || draft != null || contactDraft != null || checkDraft != null) return Command.Answer(input.trim())
 
         if (t.contains("فاکتور فروش") || t.contains("فروش جدید")) {
             draft = Draft(Kind.SALE); return Command.StartInvoice(Kind.SALE)
@@ -265,6 +271,34 @@ class VoiceConversationEngine {
             Step.DUE_DAYS -> "چند روز مهلت پرداخت دارد؟"
             else -> "اطلاعات بعدی را بگو."
         }
+    }
+
+    fun acceptCheckAnswer(raw: String): String {
+        val d = checkDraft ?: return "فرم ثبت چک فعالی وجود ندارد."
+        val a = raw.trim()
+        if (a.isBlank()) return promptForCheck(d.step)
+        when (d.step) {
+            CheckStep.KIND -> {
+                val t = normalize(a)
+                d.kind = when { t.contains("دریافت") -> "دریافتی"; t.contains("پرداخت") -> "پرداختی"; else -> return "نوع چک را دریافتی یا پرداختی بگو." }
+                d.step = CheckStep.PARTY
+            }
+            CheckStep.PARTY -> { d.party = a; d.step = CheckStep.NUMBER }
+            CheckStep.NUMBER -> { d.number = a.takeUnless { normalize(it) in listOf("رد شو", "بدون شماره", "ندارد") }; d.step = CheckStep.AMOUNT }
+            CheckStep.AMOUNT -> { val n = parseNumber(a); if (n == null || n <= 0L) return "مبلغ چک معتبر نیست؛ مبلغ را به ریال بگو."; d.amount = n; d.step = CheckStep.DUE }
+            CheckStep.DUE -> { d.due = a; d.step = CheckStep.CONFIRMATION }
+            CheckStep.CONFIRMATION -> return "پیش‌نویس چک آماده است؛ برای ثبت نهایی بگو تأیید."
+        }
+        return if (d.step == CheckStep.CONFIRMATION) "پیش‌نویس چک ${d.kind}، طرف حساب ${d.party}، شماره ${d.number ?: "ثبت نشده"}، مبلغ ${d.amount} ریال، سررسید ${d.due}. برای ثبت بگو تأیید." else promptForCheck(d.step)
+    }
+
+    private fun promptForCheck(step: CheckStep): String = when (step) {
+        CheckStep.KIND -> "چک دریافتی است یا پرداختی؟"
+        CheckStep.PARTY -> "نام طرف حساب را بگو."
+        CheckStep.NUMBER -> "شماره چک را بگو؛ یا بگو رد شو."
+        CheckStep.AMOUNT -> "مبلغ چک را به ریال بگو."
+        CheckStep.DUE -> "تاریخ سررسید چک را بگو."
+        CheckStep.CONFIRMATION -> "اطلاعات چک آماده است؛ برای ثبت نهایی بگو تأیید."
     }
 
     fun acceptContactAnswer(raw: String): String {
@@ -412,7 +446,7 @@ class VoiceConversationEngine {
         ItemStep.UNIT -> "واحد کالا را بگو؛ مثلاً عدد، کیلو یا بسته. اگر واحد همان عدد است بگو رد شو."
         ItemStep.CONFIRMATION -> "اطلاعات کالا آماده است؛ برای ثبت نهایی بگو تأیید."
     }
-    fun clear() { draft = null; itemDraft = null; bankDraft = null; contactDraft = null }
+    fun clear() { draft = null; itemDraft = null; bankDraft = null; contactDraft = null; checkDraft = null }
 
     fun navigate(step: Step): String {
         val d = draft ?: return "فرم گفت‌وگویی فعالی وجود ندارد."
