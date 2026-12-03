@@ -1567,7 +1567,10 @@ private fun invoiceHistory() {
             val kind = cursor.getString(1)
             val party = cursor.getString(2)
             val number = cursor.getString(3)
-            val amount = cursor.ge            val bankTitle = cursor.getString(7) ?: ""
+            val amount = cursor.getLong(4)
+            val due = cursor.getString(5)
+            val status = cursor.getString(6)
+            val bankTitle = cursor.getString(7) ?: ""
             val checkCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(16, 14, 16, 14)
@@ -1586,7 +1589,7 @@ private fun invoiceHistory() {
                 gravity = Gravity.RIGHT
             })
             checkCard.addView(TextView(this).apply {
-                text = "$kind | $party\nمبلغ: $amount ریال\nسررسید: $due\nوضعیت: $status" + if (bankTitle.isNotBlank()) "\nحساب بانکی: $bankTitle" else ""
+                text = "$kind | $party\\nمبلغ: $amount ریال\\nسررسید: $due\\nوضعیت: $status" + if (bankTitle.isNotBlank()) "\\nحساب بانکی: $bankTitle" else ""
                 textSize = 14f
                 setTextColor(0xFF40564A.toInt())
                 gravity = Gravity.RIGHT
@@ -1595,7 +1598,7 @@ private fun invoiceHistory() {
             })
             body.addView(checkCard, LinearLayout.LayoutParams(-1, -2).apply {
                 bottomMargin = 10
-            })ره $id | $number\n$kind | $party\nمبلغ: $amount ریال\nسررسید: $due | وضعیت: $status", 15, true))
+            })
             if (status == "در انتظار") {
                 btn("تغییر وضعیت چک #$id") {
                     val states = if (kind == "دریافتی") arrayOf("وصول‌شده", "برگشتی", "لغوشده")
