@@ -1628,13 +1628,13 @@ private fun invoiceHistory() {
         fun addFilterRow(label: String, control: View) {
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL
-                gravity = Gravity.CENTER_VERTICAL; setPadding(4, 13, 4, 13)
+                gravity = Gravity.CENTER_VERTICAL; setPadding(4, 16, 4, 16)
             }
             row.addView(TextView(this).apply {
-                text = label; textSize = 17f; gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                text = label; textSize = 19f; gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
                 setTextColor(0xFF1684C8.toInt())
             }, LinearLayout.LayoutParams(0, -2, 0.9f))
-            row.addView(control, LinearLayout.LayoutParams(0, 70, 2.1f))
+            row.addView(control, LinearLayout.LayoutParams(0, 84, 2.1f))
             card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 5; bottomMargin = 5 })
             card.addView(View(this).apply { setBackgroundColor(0xFFE5E5E5.toInt()) }, LinearLayout.LayoutParams(-1, 1).apply { setMargins(4, 2, 4, 2) })
         }
@@ -1654,7 +1654,7 @@ private fun invoiceHistory() {
         card.addView(View(this), LinearLayout.LayoutParams(-1, 10))
         fun dateButton(cal: java.util.Calendar): TextView = TextView(this).apply {
             text = fmt.format(cal.time); textSize = 18f; gravity = Gravity.CENTER
-            includeFontPadding = true; singleLine = true; minHeight = 70
+            includeFontPadding = true; setSingleLine(true); minHeight = 84
             setTextColor(0xFF222222.toInt()); setPadding(14, 14, 14, 14)
             background = android.graphics.drawable.GradientDrawable().apply { setColor(0xFFE1E1E1.toInt()); cornerRadius = 9f; setStroke(1, 0xFFCCCCCC.toInt()) }
             setOnClickListener {
@@ -1670,8 +1670,8 @@ private fun invoiceHistory() {
         addFilterRow("تاریخ پایان", toField)
         body.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
         val footer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER; setPadding(10, 14, 10, 14)
-            minimumHeight = 78
+            gravity = Gravity.CENTER; setPadding(10, 18, 10, 18)
+            minimumHeight = 96
             background = android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0xFF35404A.toInt(), 0xFF202830.toInt()))
         }
         val go = reportActionButton("گزارش گیری", 0xFF08B879.toInt(), 0xFF009653.toInt()) {
