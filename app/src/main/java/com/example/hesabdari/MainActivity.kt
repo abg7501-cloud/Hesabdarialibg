@@ -53,6 +53,7 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 6) {
         d.execSQL("CREATE TABLE installment_payments(id INTEGER PRIMARY KEY AUTOINCREMENT,installment_id INTEGER NOT NULL,amount INTEGER NOT NULL,paid_at TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(installment_id) REFERENCES installments(id))")
         d.execSQL("CREATE TABLE bank_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT,bank_name TEXT NOT NULL,title TEXT NOT NULL UNIQUE,account_number TEXT,opening_balance INTEGER NOT NULL DEFAULT 0,balance INTEGER NOT NULL DEFAULT 0)")
         d.execSQL("CREATE TABLE bank_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,account_id INTEGER NOT NULL,kind TEXT NOT NULL,amount INTEGER NOT NULL,description TEXT,party TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(account_id) REFERENCES bank_accounts(id))")
+        d.execSQL("CREATE TABLE invoice_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,bank_account_id INTEGER,description TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(invoice_id) REFERENCES invoices(id),FOREIGN KEY(bank_account_id) REFERENCES bank_accounts(id))")
     }
     override fun onUpgrade(d: SQLiteDatabase, old: Int, now: Int) {
         if (old < 2) {
@@ -71,6 +72,9 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 6) {
         }
         if (old < 6) {
             d.execSQL("ALTER TABLE items ADD COLUMN active INTEGER NOT NULL DEFAULT 1")
+        }
+        if (old < 7) {
+            d.execSQL("CREATE TABLE IF NOT EXISTS invoice_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,bank_account_id INTEGER,description TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(invoice_id) REFERENCES invoices(id),FOREIGN KEY(bank_account_id) REFERENCES bank_accounts(id))")
         }
         if (old < 3) {
             d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
@@ -1229,6 +1233,7 @@ while (c.moveToNext()) {
 
 private fun invoiceHistory() {
         body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
+        btn("ثبت دریافت / پرداخت فاکتور", ::invoiceSettlements)
         rows("SELECT id,kind,COALESCE(party,''),total,created,payment_method,due_days,party_phone FROM invoices ORDER BY id DESC") {
     val due = if (it.isNull(6)) "" else "\nمهلت پرداخت: ${it.getInt(6)} روز"
     val phone = if (it.isNull(7)) "" else "\nتلفن: ${it.getString(7)}"
@@ -1245,6 +1250,10 @@ private fun invoiceHistory() {
                         if (c.moveToFirst()) c.getString(0) else null
                     }
                     if (header == null) { toast("فاکتور پیدا نشد"); return@ask }
+                    val settled = d.rawQuery("SELECT COALESCE(SUM(amount),0) FROM invoice_settlements WHERE invoice_id=?", arrayOf(id.toString())).use { c ->
+                        if (c.moveToFirst()) c.getLong(0) else 0L
+                    }
+                    if (settled > 0L) throw IllegalStateException("برای این فاکتور دریافت یا پرداخت ثبت شده است؛ ابتدا تسویه‌ها را اصلاح کنید")
                     val lines = mutableListOf<Triple<Long, Double, String>>()
                     d.rawQuery("SELECT item_id,qty,item_name FROM invoice_lines WHERE invoice_id=?", arrayOf(id.toString())).use { c ->
                         while (c.moveToNext()) lines.add(Triple(c.getLong(0), c.getDouble(1), c.getString(2)))
@@ -1589,8 +1598,94 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
         btn("بازگشت",::home)
     }
 
+    private fun invoiceSettlements() {
+        body.removeAllViews()
+        body.addView(txt("دریافت و پرداخت فاکتورها", 20, true))
+        body.addView(txt("برای فاکتور فروش، دریافت وجه و برای فاکتور خرید، پرداخت وجه ثبت می‌شود. هر تسویه به همان فاکتور متصل است و مانده آن را کاهش می‌دهد."))
+        val d = db.readableDatabase
+        val rows = mutableListOf<Triple<Long, String, Long>>()
+        d.rawQuery(
+            "SELECT i.id, i.kind || ' - ' || COALESCE(i.party,''), i.total-COALESCE((SELECT SUM(s.amount) FROM invoice_settlements s WHERE s.invoice_id=i.id),0) FROM invoices i WHERE i.total>COALESCE((SELECT SUM(s.amount) FROM invoice_settlements s WHERE s.invoice_id=i.id),0) ORDER BY i.id DESC",
+            null
+        ).use { c -> while (c.moveToNext()) rows.add(Triple(c.getLong(0), c.getString(1), c.getLong(2))) }
+        if (rows.isEmpty()) body.addView(txt("فاکتور تسویه‌نشده‌ای وجود ندارد."))
+        for ((invoiceId, label, remaining) in rows) {
+            body.addView(txt("فاکتور #$invoiceId | $label\nمانده قابل تسویه: ${formatGrouped(remaining)} ریال", 15, true))
+            btn("ثبت تسویه فاکتور #$invoiceId") {
+                ask("تسویه فاکتور #$invoiceId", listOf("مبلغ به ریال (حداکثر $remaining)", "روش: نقدی یا بانکی", "شرح (اختیاری)")) { values ->
+                    val amount = parseLongField(values[0])
+                    val method = values[1].trim()
+                    if (amount == null || amount <= 0L || amount > remaining || method !in listOf("نقدی", "بانکی")) {
+                        toast("مبلغ باید مثبت و حداکثر برابر مانده باشد؛ روش را نقدی یا بانکی وارد کن")
+                        return@ask
+                    }
+                    fun persistSettlement(bankId: Long?) {
+                        val writable = db.writableDatabase
+                        writable.beginTransaction()
+                        try {
+                            val invoice = writable.rawQuery("SELECT kind,COALESCE(party,''),total FROM invoices WHERE id=?", arrayOf(invoiceId.toString())).use { c ->
+                                if (c.moveToFirst()) Triple(c.getString(0), c.getString(1), c.getLong(2)) else null
+                            } ?: throw IllegalStateException("فاکتور دیگر وجود ندارد")
+                            val alreadyPaid = writable.rawQuery("SELECT COALESCE(SUM(amount),0) FROM invoice_settlements WHERE invoice_id=?", arrayOf(invoiceId.toString())).use { c ->
+                                if (c.moveToFirst()) c.getLong(0) else 0L
+                            }
+                            val liveRemaining = invoice.third - alreadyPaid
+                            if (amount > liveRemaining || liveRemaining <= 0L) throw IllegalStateException("مانده فاکتور تغییر کرده است؛ فهرست را تازه‌سازی کن")
+                            val incoming = invoice.first == "فروش"
+                            if (method == "بانکی") {
+                                val account = writable.rawQuery("SELECT balance,title FROM bank_accounts WHERE id=?", arrayOf(bankId?.toString() ?: "")).use { c ->
+                                    if (c.moveToFirst()) Pair(c.getLong(0), c.getString(1)) else null
+                                } ?: throw IllegalStateException("حساب بانکی انتخاب‌شده پیدا نشد")
+                                if (!incoming && account.first < amount) throw IllegalStateException("موجودی حساب بانکی برای پرداخت کافی نیست")
+                                writable.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(if (incoming) amount else -amount, bankId))
+                                writable.execSQL(
+                                    "INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)",
+                                    arrayOf(bankId, if (incoming) "واریز" else "برداشت", amount, "تسویه فاکتور #$invoiceId ${values[2].trim()}", invoice.second)
+                                )
+                            } else {
+                                writable.execSQL(
+                                    "INSERT INTO cash(kind,title,party,amount) VALUES(?,?,NULL,?)",
+                                    arrayOf(if (incoming) "درآمد" else "هزینه", "تسویه فاکتور #$invoiceId ${values[2].trim()}", amount)
+                                )
+                            }
+                            writable.execSQL(
+                                "INSERT INTO invoice_settlements(invoice_id,amount,method,bank_account_id,description) VALUES(?,?,?,?,?)",
+                                arrayOf(invoiceId, amount, method, bankId, values[2].trim())
+                            )
+                            writable.setTransactionSuccessful()
+                        } catch (e: Exception) {
+                            toast("ثبت تسویه انجام نشد: ${e.message ?: "خطای نامشخص"}")
+                            return
+                        } finally {
+                            writable.endTransaction()
+                        }
+                        toast("تسویه فاکتور #$invoiceId ثبت شد")
+                        invoiceSettlements()
+                    }
+                    if (method == "نقدی") {
+                        persistSettlement(null)
+                    } else {
+                        val accounts = mutableListOf<Pair<Long, String>>()
+                        db.readableDatabase.rawQuery("SELECT id,title FROM bank_accounts ORDER BY title", null).use { c ->
+                            while (c.moveToNext()) accounts.add(Pair(c.getLong(0), c.getString(1)))
+                        }
+                        if (accounts.isEmpty()) {
+                            toast("برای تسویه بانکی ابتدا حساب بانکی ثبت کن")
+                            return@ask
+                        }
+                        AlertDialog.Builder(this).setTitle("انتخاب حساب بانکی")
+                            .setItems(accounts.map { it.second }.toTypedArray()) { _, index -> persistSettlement(accounts[index].first) }
+                            .setNegativeButton("انصراف", null).show()
+                    }
+                }
+            }
+        }
+        btn("بازگشت", ::invoiceHistory)
+    }
+
     private fun partyBalances() {
         body.removeAllViews(); body.addView(txt("مانده طرف‌حساب‌ها",20,true))
+        btn("ثبت دریافت / پرداخت فاکتور", ::invoiceSettlements)
         body.addView(txt("فروش نسیه/فاکتور فروش، طلب را افزایش می‌دهد؛ دریافت ثبت‌شده از طرف‌حساب آن را کم می‌کند. خرید، بدهی را افزایش می‌دهد و هزینه پرداختی به طرف‌حساب آن را کم می‌کند."))
         val names=linkedSetOf<String>()
         db.readableDatabase.rawQuery("SELECT DISTINCT party FROM invoices WHERE TRIM(COALESCE(party,''))<>'' UNION SELECT DISTINCT party FROM cash WHERE TRIM(COALESCE(party,''))<>'' ORDER BY party",null).use{c->while(c.moveToNext())names.add(c.getString(0))}
@@ -1599,8 +1694,10 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
             fun amount(sql:String):Long=db.readableDatabase.rawQuery(sql,arrayOf(name)).use{c->if(c.moveToFirst())c.getLong(0) else 0L}
             val sales=amount("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='فروش' AND party=?")
             val purchases=amount("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='خرید' AND party=?")
-            val receipts=amount("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد' AND party=?")
-            val payments=amount("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه' AND party=?")
+            val receipts=amount("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد' AND party=?") +
+                amount("SELECT COALESCE(SUM(s.amount),0) FROM invoice_settlements s JOIN invoices i ON i.id=s.invoice_id WHERE i.kind='فروش' AND i.party=?")
+            val payments=amount("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه' AND party=?") +
+                amount("SELECT COALESCE(SUM(s.amount),0) FROM invoice_settlements s JOIN invoices i ON i.id=s.invoice_id WHERE i.kind='خرید' AND i.party=?")
             val receivable=sales-receipts
             val payable=purchases-payments
             val balanceCard = LinearLayout(this).apply {
