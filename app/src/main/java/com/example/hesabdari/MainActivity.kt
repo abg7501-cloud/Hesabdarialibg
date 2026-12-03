@@ -11,11 +11,6 @@ import android.os.Bundle
 import android.database.sqlite.*
 import android.database.Cursor
 import android.content.Intent
-import android.speech.RecognizerIntent
-import android.speech.tts.TextToSpeech
-import android.speech.tts.UtteranceProgressListener
-import android.os.Handler
-import android.os.Looper
 import java.util.Locale
 import android.net.Uri
 import java.io.File
@@ -110,60 +105,6 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 9) {
 }
 
 class MainActivity : Activity() {
-    class MicDrawable : Drawable() {
-
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(33, 150, 243)
-        style = Paint.Style.STROKE
-        strokeWidth = 4f
-        strokeCap = Paint.Cap.ROUND
-    }
-
-    override fun draw(canvas: Canvas) {
-        val b = bounds
-        val cx = b.exactCenterX()
-
-        canvas.drawRoundRect(
-            cx - 7, b.top + 5f,
-            cx + 7, b.top + 29f,
-            7f, 7f, paint
-        )
-
-        canvas.drawArc(
-            cx - 13, b.top + 14f,
-            cx + 13, b.top + 36f,
-            0f, 180f, false, paint
-        )
-
-        canvas.drawLine(cx, b.top + 36f, cx, b.top + 43f, paint)
-        canvas.drawLine(cx - 8, b.top + 43f, cx + 8, b.top + 43f, paint)
-    }
-
-    override fun setAlpha(alpha: Int) {
-        paint.alpha = alpha
-    }
-
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        paint.colorFilter = colorFilter
-    }
-
-    override fun getOpacity(): Int {
-        return PixelFormat.TRANSLUCENT
-    }
-
-    override fun getIntrinsicWidth() = 48
-    override fun getIntrinsicHeight() = 48
-    }
-        private val VOICE_REQUEST = 4105
-    private var pendingVoiceField: EditText? = null
-    private lateinit var offlineSpeech: OfflinePersianSpeech
-    private var systemTts: TextToSpeech? = null
-    @Volatile private var persianTtsReady = false
-    private val voiceHandler = Handler(Looper.getMainLooper())
-    private lateinit var handsFreeButton: Button
-    private var handsFreeEnabled = false
-    private var assistantForeground = false
-    private var voiceConfirmationDialogOpen = false
     private val voiceEngine = VoiceAssistantSession.engine
     private lateinit var db: Db
     private lateinit var body: LinearLayout
@@ -210,27 +151,6 @@ override fun onCreate(savedInstanceState: Bundle?) {
         gravity = Gravity.RIGHT
         setPadding(0, 8, 0, 0)
     })
-    header.addView(Button(this).apply {
-        text = "🎙 دستیار صوتی"
-        isAllCaps = false
-        setOnClickListener { startVoiceInput(null) }
-    })
-    handsFreeButton = Button(this).apply {
-        isAllCaps = false
-        text = "مکالمه پیوسته: خاموش"
-        setOnClickListener {
-            handsFreeEnabled = !handsFreeEnabled
-            updateHandsFreeButton()
-            if (handsFreeEnabled) beginHandsFreeListening(showMessage = true)
-            else {
-                offlineSpeech.stopListening()
-                systemTts?.stop()
-                toast("مکالمه پیوسته خاموش شد.")
-            }
-        }
-    }
-    header.addView(handsFreeButton)
-
     root.addView(
         header,
         LinearLayout.LayoutParams(-1, -2).apply {
@@ -252,48 +172,6 @@ override fun onCreate(savedInstanceState: Bundle?) {
     )
 
     setContentView(root)
-    offlineSpeech = OfflinePersianSpeech(
-        this,
-        onText = { spoken ->
-            val target = pendingVoiceField
-            pendingVoiceField = null
-            if (target != null) target.setText(spoken) else handleAssistantUtterance(spoken)
-        },
-        onFailure = { message ->
-            pendingVoiceField = null
-            toast(message)
-            // Recover from transient recognizer errors only when hands-free was explicitly enabled.
-            // Do not loop on permission, model-loading, or recognizer-initialization failures.
-            val permanentSetupFailure = message.contains("اجازهٔ ضبط صدا") ||
-                message.startsWith("مدل فارسی آفلاین آماده نشد") ||
-                message.startsWith("شروع تشخیص گفتار ممکن نشد")
-            if (handsFreeEnabled && assistantForeground && !permanentSetupFailure) {
-                voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 1200L)
-            }
-        },
-        onListeningTimeout = {
-            if (handsFreeEnabled && assistantForeground) beginHandsFreeListening(showMessage = false)
-        }
-    )
-    systemTts = TextToSpeech(this) { status ->
-        if (status == TextToSpeech.SUCCESS) {
-            try {
-                systemTts?.setLanguage(Locale("fa", "IR"))
-                val offlinePersianVoice = systemTts?.voices
-                    ?.filter { it.locale.language == "fa" && !it.isNetworkConnectionRequired }
-                    ?.maxByOrNull { it.quality }
-                persianTtsReady = offlinePersianVoice != null
-                if (offlinePersianVoice != null) systemTts?.voice = offlinePersianVoice
-                systemTts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
-                    override fun onStart(utteranceId: String?) = Unit
-                    override fun onDone(utteranceId: String?) { voiceHandler.post { resumeHandsFreeAfterReply() } }
-                    @Deprecated("Deprecated in Java")
-                    override fun onError(utteranceId: String?) { voiceHandler.post { resumeHandsFreeAfterReply() } }
-                    override fun onError(utteranceId: String?, errorCode: Int) { voiceHandler.post { resumeHandsFreeAfterReply() } }
-                })
-            } catch (_: Exception) { persianTtsReady = false }
-        } else persianTtsReady = false
-    }
     home()
     enforcePinIfConfigured()
     // Keep startup silent: initialize and use Persian TTS only after an explicit voice action.
@@ -372,20 +250,6 @@ private fun btn(s: String, f: () -> Unit) {
 
 private fun field(h: String) = EditText(this).apply {
     hint = h
-    val mic = MicDrawable()
-    setCompoundDrawablesWithIntrinsicBounds(null, null, mic, null)
-    compoundDrawablePadding = 10
-    setOnTouchListener { _, event ->
-        if (event.action == MotionEvent.ACTION_UP &&
-            event.x >= width - paddingRight - mic.intrinsicWidth - compoundDrawablePadding) {
-            startVoiceInput(this)
-            true
-        } else false
-    }
-    setOnLongClickListener {
-        startVoiceInput(this)
-        true
-    }
     textSize = 15f
     setTextColor(0xFF19372D.toInt())
     setHintTextColor(0xFF82938A.toInt())
@@ -673,15 +537,7 @@ private fun voiceDraftPanel(title: String, values: List<Pair<String, String>>, c
                 "واحد" to (d.unit ?: "")
             ), current) {
                 voiceEngine.cancelActiveWorkflow()
-                val keepHandsFree = handsFreeEnabled
-                offlineSpeech.stopListening()
-                systemTts?.stop()
                 home()
-                if (keepHandsFree) {
-                    handsFreeEnabled = true
-                    updateHandsFreeButton()
-                    voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 300L)
-                }
             }
         }
         btn("افزودن کالا"){ask("کالای جدید",listOf("نام کالا","کد کالا","قیمت خرید به ریال","قیمت فروش به ریال","موجودی اولیه","واحد")){v->
@@ -882,15 +738,7 @@ body.addView(
                 "نشانی" to (d.address ?: ""), "نوع" to (d.kind ?: "")
             ), current) {
                 voiceEngine.cancelActiveWorkflow()
-                val keepHandsFree = handsFreeEnabled
-                offlineSpeech.stopListening()
-                systemTts?.stop()
                 home()
-                if (keepHandsFree) {
-                    handsFreeEnabled = true
-                    updateHandsFreeButton()
-                    voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 300L)
-                }
             }
         }
         btn("افزودن مخاطب"){ask("مخاطب جدید",listOf("نام شخص یا شرکت","شماره تماس","نشانی","نوع: مشتری / فروشنده / هر دو")){v->
@@ -1220,7 +1068,6 @@ while (c.moveToNext()) {
             }.setNegativeButton("اصلاح",null).create()
         dialog.setOnDismissListener {
             voiceConfirmationDialogOpen = false
-            if (handsFreeEnabled && assistantForeground) beginHandsFreeListening(showMessage = false)
         }
         dialog.show()
     }
@@ -1396,15 +1243,7 @@ private fun invoiceHistory() {
                 "مبلغ" to (d.amount?.toString() ?: ""), "شرح" to (d.description ?: "")
             ), current) {
                 voiceEngine.cancelActiveWorkflow()
-                val keepHandsFree = handsFreeEnabled
-                offlineSpeech.stopListening()
-                systemTts?.stop()
                 home()
-                if (keepHandsFree) {
-                    handsFreeEnabled = true
-                    updateHandsFreeButton()
-                    voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 300L)
-                }
             }
         }
         body.addView(txt("اطلاعات حساب‌ها و تراکنش‌ها فقط در پایگاه داده محلی برنامه نگهداری می‌شود.", 13))
@@ -2206,61 +2045,9 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             }.setNegativeButton("بستن", null).show()
     }
 
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (::offlineSpeech.isInitialized) {
-            offlineSpeech.onPermissionResult(requestCode, grantResults)
-        }
-    }
-
-    override fun onResume() {
-        super.onResume()
-        assistantForeground = true
-        if (handsFreeEnabled && ::offlineSpeech.isInitialized) {
-            beginHandsFreeListening(showMessage = false)
-        }
-    }
-
-    override fun onPause() {
-        // Microphone and speech playback must never continue after this screen leaves foreground.
-        assistantForeground = false
-        if (::offlineSpeech.isInitialized) offlineSpeech.stopListening()
-        systemTts?.stop()
-        super.onPause()
-    }
-
-    override fun onDestroy() {
-        if (::offlineSpeech.isInitialized) offlineSpeech.close()
-        systemTts?.stop()
-        systemTts?.shutdown()
-        systemTts = null
-        super.onDestroy()
-    }
-
     @Deprecated("Use Activity Result APIs in a future update")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-                if (requestCode == VOICE_REQUEST) {
-            val spokenText = if (resultCode == RESULT_OK) {
-                data?.getStringArrayListExtra(
-                    RecognizerIntent.EXTRA_RESULTS
-                )?.firstOrNull()
-            } else null
-
-            if (!spokenText.isNullOrBlank()) {
-                val target = pendingVoiceField
-                if (target != null) {
-                    target.setText(spokenText)
-                    pendingVoiceField = null
-                } else {
-                    runVoiceCommand(spokenText)
-                }
-            } else {
-                pendingVoiceField = null
-                toast("گفتار دریافت نشد؛ دوباره تلاش کنید")
-            }
-            return
-                }
         if (resultCode != RESULT_OK) return
         val uri = data?.data ?: return
         try {
@@ -2329,181 +2116,5 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
         home()
     }
     private fun toast(s:String)=Toast.makeText(this,s,Toast.LENGTH_LONG).show()
-    private fun assistantReply(s: String) {
-        toast(s)
-        offlineSpeech.stopListening()
-        val engine = systemTts
-        if (!persianTtsReady || engine == null) {
-            if (handsFreeEnabled && assistantForeground) voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 1200L)
-            return
-        }
-        val result = engine.speak(s.take(350), TextToSpeech.QUEUE_FLUSH, null, "fa_reply_" + System.nanoTime())
-        if (result == TextToSpeech.ERROR && handsFreeEnabled && assistantForeground) voiceHandler.postDelayed({ resumeHandsFreeAfterReply() }, 1200L)
-    }
-
-    private fun resumeHandsFreeAfterReply() {
-        if (handsFreeEnabled && assistantForeground && !isFinishing && !isDestroyed) beginHandsFreeListening(showMessage = false)
-    }
-
-    private fun updateHandsFreeButton() {
-        if (::handsFreeButton.isInitialized) {
-            handsFreeButton.text = if (handsFreeEnabled) "مکالمه پیوسته: روشن (برای توقف بزن)" else "مکالمه پیوسته: خاموش"
-        }
-    }
-
-    private fun beginHandsFreeListening(showMessage: Boolean) {
-        if (!handsFreeEnabled || !assistantForeground || voiceConfirmationDialogOpen || isFinishing || isDestroyed) return
-        pendingVoiceField = null
-        if (showMessage) toast("مکالمه پیوستهٔ آفلاین روشن شد؛ صحبت کن.")
-        offlineSpeech.start()
-    }
-
-    private fun startVoiceInput(target: EditText? = null) {
-        pendingVoiceField = target
-        toast("تشخیص گفتار فارسی آفلاین؛ صحبت کن")
-        offlineSpeech.start()
-    }
-
-    private fun handleAssistantUtterance(raw: String) {
-        val command = voiceEngine.parse(raw)
-        when (command) {
-            is VoiceConversationEngine.Command.StopSpeaking -> {
-                handsFreeEnabled = false
-                updateHandsFreeButton()
-                offlineSpeech.stopListening()
-                systemTts?.stop()
-                toast("مکالمه متوقف شد.")
-            }
-            is VoiceConversationEngine.Command.Cancel -> {
-                // Cancel the current form, but preserve hands-free mode if the user had enabled it.
-                val keepHandsFree = handsFreeEnabled
-                voiceEngine.cancelActiveWorkflow()
-                offlineSpeech.stopListening()
-                systemTts?.stop()
-                home()
-                if (keepHandsFree) {
-                    handsFreeEnabled = true
-                    updateHandsFreeButton()
-                    assistantReply("فرایند لغو شد؛ به صفحهٔ اصلی برگشتی. مکالمهٔ پیوسته روشن می‌ماند.")
-                } else {
-                    assistantReply("فرایند لغو شد؛ به صفحهٔ اصلی برگشتی.")
-                }
-            }
-            is VoiceConversationEngine.Command.StartInvoice -> {
-                assistantReply("نام مشتری یا فروشنده را بگو.")
-            }
-            is VoiceConversationEngine.Command.StartCheckRegistration -> {
-                checks()
-                assistantReply(voiceEngine.acceptCheckAnswer(" "))
-            }
-            is VoiceConversationEngine.Command.StartContactRegistration -> {
-                contacts()
-                assistantReply(voiceEngine.acceptContactAnswer(" "))
-            }
-            is VoiceConversationEngine.Command.StartItemRegistration -> {
-                items()
-                assistantReply("ثبت کالای جدید. " + voiceEngine.acceptItemAnswer(" "))
-            }
-            is VoiceConversationEngine.Command.StartBankAction -> {
-                bankAccounts()
-                assistantReply(voiceEngine.acceptBankAnswer(" "))
-            }
-            is VoiceConversationEngine.Command.Open -> {
-                when (command.section) {
-                    VoiceConversationEngine.Section.HOME -> home()
-                    VoiceConversationEngine.Section.ITEMS -> items()
-                    VoiceConversationEngine.Section.CONTACTS -> contacts()
-                    VoiceConversationEngine.Section.SALES -> invoice("فروش")
-                    VoiceConversationEngine.Section.PURCHASES -> invoice("خرید")
-                    VoiceConversationEngine.Section.CASH -> cash()
-                    VoiceConversationEngine.Section.BANKS -> bankAccounts()
-                    VoiceConversationEngine.Section.CHECKS -> checks()
-                    VoiceConversationEngine.Section.INSTALLMENTS -> installments()
-                    VoiceConversationEngine.Section.REPORTS -> reports()
-                    VoiceConversationEngine.Section.LEDGER -> startActivity(Intent(this, LedgerActivity::class.java))
-                    VoiceConversationEngine.Section.TRIAL_BALANCE -> startActivity(Intent(this, LedgerActivity::class.java).putExtra("voice_action", "trial_balance"))
-                    VoiceConversationEngine.Section.ACCOUNTS -> startActivity(Intent(this, LedgerActivity::class.java).putExtra("voice_action", "accounts"))
-                    VoiceConversationEngine.Section.JOURNAL_ENTRIES -> startActivity(Intent(this, LedgerActivity::class.java).putExtra("voice_action", "entries"))
-                }
-                assistantReply("بخش موردنظر باز شد؛ فرمان بعدی را بگو.")
-            }
-            is VoiceConversationEngine.Command.Next -> {
-                val reply = if (voiceEngine.bankDraft != null) voiceEngine.moveBank(1) else if (voiceEngine.itemDraft != null) voiceEngine.moveItem(1) else voiceEngine.move(1)
-                if (voiceEngine.bankDraft != null) bankAccounts() else if (voiceEngine.itemDraft != null) items()
-                assistantReply(reply)
-            }
-            is VoiceConversationEngine.Command.Previous -> {
-                val reply = if (voiceEngine.bankDraft != null) voiceEngine.moveBank(-1) else if (voiceEngine.itemDraft != null) voiceEngine.moveItem(-1) else voiceEngine.move(-1)
-                if (voiceEngine.bankDraft != null) bankAccounts() else if (voiceEngine.itemDraft != null) items()
-                assistantReply(reply)
-            }
-            is VoiceConversationEngine.Command.Navigate -> assistantReply(voiceEngine.navigate(command.step))
-            is VoiceConversationEngine.Command.NavigateItem -> {
-                val reply = voiceEngine.navigateItem(command.step)
-                items()
-                assistantReply(reply)
-            }
-            is VoiceConversationEngine.Command.NavigateBank -> {
-                val reply = voiceEngine.navigateBank(command.step)
-                bankAccounts()
-                assistantReply(reply)
-            }
-            is VoiceConversationEngine.Command.Answer -> {
-                if (voiceEngine.bankDraft != null) {
-                    val reply = voiceEngine.acceptBankAnswer(raw)
-                    bankAccounts()
-                    assistantReply(reply)
-                    if (voiceEngine.bankDraft?.step == VoiceConversationEngine.BankStep.CONFIRMATION) showVoiceBankConfirmation()
-                } else if (voiceEngine.itemDraft != null) {
-                    val reply = when(raw) {
-                        "بعدی", "برو بعدی", "مرحله بعد", "فیلد بعدی", "بعد" -> voiceEngine.moveItem(1)
-                        "قبلی", "برو قبلی", "مرحله قبل", "فیلد قبلی", "برگرد" -> voiceEngine.moveItem(-1)
-                        else -> voiceEngine.acceptItemAnswer(raw)
-                    }
-                    items()
-                    assistantReply(reply)
-                    if(voiceEngine.itemDraft?.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
-                } else if (voiceEngine.checkDraft != null) {
-                    val reply = voiceEngine.acceptCheckAnswer(raw)
-                    checks()
-                    assistantReply(reply)
-                } else if (voiceEngine.contactDraft != null) {
-                    val reply = voiceEngine.acceptContactAnswer(raw)
-                    contacts()
-                    assistantReply(reply)
-                } else if (voiceEngine.draft != null) assistantReply(voiceEngine.acceptAnswer(raw))
-                else assistantReply("فرمان شناخته نشد: " + raw)
-            }
-            is VoiceConversationEngine.Command.Confirm -> {
-                val bankDraft = voiceEngine.bankDraft
-                val itemDraft=voiceEngine.itemDraft
-                val contactDraft=voiceEngine.contactDraft
-                val checkDraft=voiceEngine.checkDraft
-                val draft = voiceEngine.draft
-                if (checkDraft != null && checkDraft.step == VoiceConversationEngine.CheckStep.CONFIRMATION) saveVoiceCheckDraft(checkDraft)
-                else if (bankDraft != null && bankDraft.step == VoiceConversationEngine.BankStep.CONFIRMATION) saveVoiceBankDraft(bankDraft)
-                else if(itemDraft!=null && itemDraft.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
-                else if (contactDraft != null && contactDraft.step == VoiceConversationEngine.ContactStep.CONFIRMATION) {
-                    val name = contactDraft.name
-                    if (name.isNullOrBlank()) assistantReply("نام مخاطب الزامی است.")
-                    else {
-                        db.writableDatabase.execSQL(
-                            "INSERT INTO contacts(name,phone,address,kind) VALUES(?,?,?,?)",
-                            arrayOf(name, contactDraft.phone, contactDraft.address, contactDraft.kind)
-                        )
-                        voiceEngine.cancelActiveWorkflow()
-                        contacts()
-                        assistantReply("مخاطب با موفقیت ثبت شد.")
-                    }
-                } else if (draft == null || draft.step != VoiceConversationEngine.Step.CONFIRMATION) {
-                    assistantReply("پیش‌نویس آماده تأیید وجود ندارد.")
-                } else {
-                    saveVoiceInvoice(draft)
-                }
-            }
-            is VoiceConversationEngine.Command.Unknown -> assistantReply("متوجه نشدم؛ دوباره بگو.")
-        }
-    }
-
-    private fun runVoiceCommand(raw: String) = handleAssistantUtterance(raw)
+    private fun assistantReply(s: String) { toast(s) }
 }
