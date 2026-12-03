@@ -174,7 +174,6 @@ override fun onCreate(savedInstanceState: Bundle?) {
     setContentView(root)
     home()
     enforcePinIfConfigured()
-    // Keep startup silent: initialize and use Persian TTS only after an explicit voice action.
 }
 
     
