@@ -1063,13 +1063,26 @@ while (c.moveToNext()) {
             assistantReply("اطلاعات چک کامل یا معتبر نیست؛ چیزی ثبت نشد.")
             return
         }
+        val database = db.writableDatabase
         try {
-            db.writableDatabase.execSQL("INSERT INTO checks(kind,party,number,amount,due) VALUES(?,?,?,?,?)", arrayOf(kind, party, draft.number, amount, due))
+            database.beginTransaction()
+            val values = android.content.ContentValues().apply {
+                put("kind", kind); put("party", party); put("number", draft.number)
+                put("amount", amount); put("due", due); put("status", "در انتظار")
+            }
+            val checkId = database.insertOrThrow("checks", null, values)
+            postCheckJournal(database, checkId, "ISSUED",
+                if (kind == "دریافتی") 1202 else 2101,
+                if (kind == "دریافتی") 1201 else 2102,
+                amount, "ثبت چک $kind شماره ${draft.number} برای $party")
+            database.setTransactionSuccessful()
             voiceEngine.clear()
             checks()
             assistantReply("چک $kind به نام $party با مبلغ $amount ریال و سررسید $due ثبت شد.")
         } catch (e: Exception) {
             assistantReply("ثبت چک انجام نشد: ${e.message ?: "خطای پایگاه داده"}")
+        } finally {
+            if (database.inTransaction()) database.endTransaction()
         }
     }
 
@@ -1504,22 +1517,89 @@ private fun invoiceHistory() {
     private fun checks() {
         body.removeAllViews(); body.addView(txt("مدیریت چک‌ها",20,true))
         btn("ثبت چک") { ask("چک جدید", listOf("دریافتی یا پرداختی", "نام طرف حساب", "شماره چک", "مبلغ به ریال", "تاریخ سررسید")) { v ->
-            val amount=v[3].toLongOrNull()
-            if(v[0].isBlank() || v[1].isBlank() || amount==null || amount<=0 || v[4].isBlank()) { toast("اطلاعات چک معتبر نیست"); return@ask }
-            db.writableDatabase.execSQL("INSERT INTO checks(kind,party,number,amount,due) VALUES(?,?,?,?,?)", arrayOf(v[0],v[1],v[2],amount,v[4])); checks()
+            val kind = v[0].trim()
+            val party = v[1].trim()
+            val amount = v[3].toLongOrNull()
+            if (kind !in listOf("دریافتی", "پرداختی") || party.isBlank() || amount == null || amount <= 0L || v[4].isBlank()) {
+                toast("نوع چک، طرف حساب، مبلغ مثبت و سررسید معتبر لازم است"); return@ask
+            }
+            val database = db.writableDatabase
+            try {
+                database.beginTransaction()
+                val values = android.content.ContentValues().apply {
+                    put("kind", kind); put("party", party); put("number", v[2].trim())
+                    put("amount", amount); put("due", v[4].trim()); put("status", "در انتظار")
+                }
+                val checkId = database.insertOrThrow("checks", null, values)
+                postCheckJournal(database, checkId, "ISSUED",
+                    if (kind == "دریافتی") 1202 else 2101,
+                    if (kind == "دریافتی") 1201 else 2102,
+                    amount, "ثبت چک $kind شماره ${v[2].trim()} برای $party")
+                database.setTransactionSuccessful()
+                checks()
+            } catch (e: Exception) {
+                toast("ثبت چک انجام نشد: ${e.message ?: "خطای پایگاه داده"}")
+            } finally {
+                if (database.inTransaction()) database.endTransaction()
+            }
         } }
-        val c=db.readableDatabase.rawQuery("SELECT id,kind,party,number,amount,due,status FROM checks ORDER BY due,id",null)
-        while(c.moveToNext()) {
-            val id=c.getLong(0); val status=c.getString(6)
-            body.addView(txt("🧾 چک شماره $id | ${c.getString(3)}\n${c.getString(1)} | ${c.getString(2)}\nمبلغ: ${c.getLong(4)} ریال\nسررسید: ${c.getString(5)} | وضعیت: $status", 15, true))
-            btn("تغییر وضعیت چک #$id") {
-                val states=arrayOf("در انتظار","وصول‌شده","پرداخت‌شده","برگشتی","لغوشده")
-                AlertDialog.Builder(this).setTitle("وضعیت چک").setItems(states){_,which->
-                    db.writableDatabase.execSQL("UPDATE checks SET status=? WHERE id=?",arrayOf(states[which],id)); checks()
-                }.show()
+        val cursor = db.readableDatabase.rawQuery("SELECT id,kind,party,number,amount,due,status FROM checks ORDER BY due,id",null)
+        while(cursor.moveToNext()) {
+            val id = cursor.getLong(0)
+            val kind = cursor.getString(1)
+            val party = cursor.getString(2)
+            val number = cursor.getString(3)
+            val amount = cursor.getLong(4)
+            val due = cursor.getString(5)
+            val status = cursor.getString(6)
+            body.addView(txt("🧾 چک شماره $id | $number\n$kind | $party\nمبلغ: $amount ریال\nسررسید: $due | وضعیت: $status", 15, true))
+            if (status == "در انتظار") {
+                btn("تغییر وضعیت چک #$id") {
+                    val states = if (kind == "دریافتی") arrayOf("وصول‌شده", "برگشتی", "لغوشده")
+                                 else arrayOf("پرداخت‌شده", "برگشتی", "لغوشده")
+                    AlertDialog.Builder(this).setTitle("وضعیت نهایی چک").setItems(states) { _, which ->
+                        val nextStatus = states[which]
+                        val database = db.writableDatabase
+                        try {
+                            database.beginTransaction()
+                            val current = database.rawQuery("SELECT kind,party,amount,status FROM checks WHERE id=?", arrayOf(id.toString())).use { cur ->
+                                if (cur.moveToFirst()) arrayOf(cur.getString(0), cur.getString(1), cur.getLong(2).toString(), cur.getString(3)) else null
+                            } ?: throw IllegalStateException("چک پیدا نشد")
+                            if (current[3] != "در انتظار") throw IllegalStateException("وضعیت چک قبلاً نهایی شده است")
+                            val currentKind = current[0]
+                            val currentParty = current[1]
+                            val currentAmount = current[2].toLong()
+                            // Backfill the issue entry for checks created by older app versions.
+                            postCheckJournal(database, id, "ISSUED",
+                                if (currentKind == "دریافتی") 1202 else 2101,
+                                if (currentKind == "دریافتی") 1201 else 2102,
+                                currentAmount, "ثبت چک $currentKind شماره $id برای $currentParty")
+                            when (nextStatus) {
+                                "وصول‌شده" -> postCheckJournal(database, id, "CLEARED", 1102, 1202, currentAmount, "وصول چک دریافتی #$id از $currentParty")
+                                "پرداخت‌شده" -> postCheckJournal(database, id, "CLEARED", 2102, 1102, currentAmount, "پرداخت چک #$id به $currentParty")
+                                "برگشتی", "لغوشده" -> {
+                                    val debit = if (currentKind == "دریافتی") 1201 else 2102
+                                    val credit = if (currentKind == "دریافتی") 1202 else 2101
+                                    postCheckJournal(database, id, "REVERSED", debit, credit, currentAmount, "${if (nextStatus == "برگشتی") "برگشت" else "ابطال"} چک #$id ($currentParty)")
+                                }
+                            }
+                            val changed = database.update("checks",
+                                android.content.ContentValues().apply { put("status", nextStatus) },
+                                "id=? AND status='در انتظار'", arrayOf(id.toString()))
+                            if (changed != 1) throw IllegalStateException("وضعیت چک تغییر کرده است؛ دوباره بررسی کن")
+                            database.setTransactionSuccessful()
+                            checks()
+                        } catch (e: Exception) {
+                            toast("تغییر وضعیت ثبت نشد: ${e.message ?: "خطای نامشخص"}")
+                        } finally {
+                            if (database.inTransaction()) database.endTransaction()
+                        }
+                    }.show()
+                }
             }
         }
-        c.close(); btn("بازگشت",::home)
+        cursor.close()
+        btn("بازگشت",::home)
     }
     private fun installments() {
         body.removeAllViews(); body.addView(txt("مدیریت اقساط و پرداخت‌ها",20,true))
@@ -1653,6 +1733,30 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
         }
         val audit = android.content.ContentValues().apply { put("action", "POST_INVOICE"); put("details", "فاکتور $invoiceId، نوع $kind، مبلغ $total، بهای تمام‌شده $cogsTotal ریال") }
         database.insert("accounting_audit", null, audit)
+    }
+
+    private fun postCheckJournal(database: SQLiteDatabase, checkId: Long, event: String, debitAccount: Int, creditAccount: Int, amount: Long, description: String) {
+        require(amount > 0L) { "مبلغ چک باید مثبت باشد" }
+        val sourceKey = "CHECK:$checkId:$event"
+        val exists = database.rawQuery("SELECT 1 FROM journal_entries WHERE source_key=? LIMIT 1", arrayOf(sourceKey)).use { it.moveToFirst() }
+        if (exists) return
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val header = android.content.ContentValues().apply {
+            put("entry_date", date); put("description", description); put("status", "POSTED"); put("source_key", sourceKey)
+        }
+        val entryId = database.insertOrThrow("journal_entries", null, header)
+        val debit = android.content.ContentValues().apply {
+            put("entry_id", entryId); put("account_code", debitAccount); put("debit", amount); put("credit", 0L)
+        }
+        database.insertOrThrow("journal_lines", null, debit)
+        val credit = android.content.ContentValues().apply {
+            put("entry_id", entryId); put("account_code", creditAccount); put("debit", 0L); put("credit", amount)
+        }
+        database.insertOrThrow("journal_lines", null, credit)
+        val audit = android.content.ContentValues().apply {
+            put("action", "POST_CHECK_$event"); put("details", "چک $checkId، $description، مبلغ $amount ریال")
+        }
+        database.insertOrThrow("accounting_audit", null, audit)
     }
 
     private fun postSettlementJournal(database: SQLiteDatabase, settlementId: Long, invoiceId: Long, amount: Long, incoming: Boolean, method: String, party: String) {
