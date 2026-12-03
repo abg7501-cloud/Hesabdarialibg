@@ -1560,40 +1560,20 @@ private fun invoiceHistory() {
                                  else arrayOf("پرداخت‌شده", "برگشتی", "لغوشده")
                     AlertDialog.Builder(this).setTitle("وضعیت نهایی چک").setItems(states) { _, which ->
                         val nextStatus = states[which]
-                        val database = db.writableDatabase
-                        try {
-                            database.beginTransaction()
-                            val current = database.rawQuery("SELECT kind,party,amount,status FROM checks WHERE id=?", arrayOf(id.toString())).use { cur ->
-                                if (cur.moveToFirst()) arrayOf(cur.getString(0), cur.getString(1), cur.getLong(2).toString(), cur.getString(3)) else null
-                            } ?: throw IllegalStateException("چک پیدا نشد")
-                            if (current[3] != "در انتظار") throw IllegalStateException("وضعیت چک قبلاً نهایی شده است")
-                            val currentKind = current[0]
-                            val currentParty = current[1]
-                            val currentAmount = current[2].toLong()
-                            // Backfill the issue entry for checks created by older app versions.
-                            postCheckJournal(database, id, "ISSUED",
-                                if (currentKind == "دریافتی") 1202 else 2101,
-                                if (currentKind == "دریافتی") 1201 else 2102,
-                                currentAmount, "ثبت چک $currentKind شماره $id برای $currentParty")
-                            when (nextStatus) {
-                                "وصول‌شده" -> postCheckJournal(database, id, "CLEARED", 1102, 1202, currentAmount, "وصول چک دریافتی #$id از $currentParty")
-                                "پرداخت‌شده" -> postCheckJournal(database, id, "CLEARED", 2102, 1102, currentAmount, "پرداخت چک #$id به $currentParty")
-                                "برگشتی", "لغوشده" -> {
-                                    val debit = if (currentKind == "دریافتی") 1201 else 2102
-                                    val credit = if (currentKind == "دریافتی") 1202 else 2101
-                                    postCheckJournal(database, id, "REVERSED", debit, credit, currentAmount, "${if (nextStatus == "برگشتی") "برگشت" else "ابطال"} چک #$id ($currentParty)")
-                                }
+                        if (nextStatus == "وصول‌شده" || nextStatus == "پرداخت‌شده") {
+                            val accounts = mutableListOf<Pair<Long, String>>()
+                            db.readableDatabase.rawQuery("SELECT id,title FROM bank_accounts ORDER BY title", null).use { ac ->
+                                while (ac.moveToNext()) accounts.add(ac.getLong(0) to ac.getString(1))
                             }
-                            val changed = database.update("checks",
-                                android.content.ContentValues().apply { put("status", nextStatus) },
-                                "id=? AND status='در انتظار'", arrayOf(id.toString()))
-                            if (changed != 1) throw IllegalStateException("وضعیت چک تغییر کرده است؛ دوباره بررسی کن")
-                            database.setTransactionSuccessful()
-                            checks()
-                        } catch (e: Exception) {
-                            toast("تغییر وضعیت ثبت نشد: ${e.message ?: "خطای نامشخص"}")
-                        } finally {
-                            if (database.inTransaction()) database.endTransaction()
+                            if (accounts.isEmpty()) {
+                                toast("برای وصول یا پرداخت چک، ابتدا یک حساب بانکی ثبت کن")
+                            } else {
+                                AlertDialog.Builder(this).setTitle("انتخاب حساب بانکی").setItems(accounts.map { it.second }.toTypedArray()) { _, index ->
+                                    updateCheckStatus(id, nextStatus, accounts[index].first)
+                                }.setNegativeButton("انصراف", null).show()
+                            }
+                        } else {
+                            updateCheckStatus(id, nextStatus, null)
                         }
                     }.show()
                 }
@@ -1601,6 +1581,45 @@ private fun invoiceHistory() {
         }
         cursor.close()
         btn("بازگشت",::home)
+    }
+    private fun updateCheckStatus(checkId: Long, nextStatus: String, bankAccountId: Long?) {
+        val database = db.writableDatabase
+        try {
+            database.beginTransaction()
+            val current = database.rawQuery("SELECT kind,party,amount,status FROM checks WHERE id=?", arrayOf(checkId.toString())).use { cur ->
+                if (cur.moveToFirst()) arrayOf(cur.getString(0), cur.getString(1), cur.getLong(2).toString(), cur.getString(3)) else null
+            } ?: throw IllegalStateException("چک پیدا نشد")
+            if (current[3] != "در انتظار") throw IllegalStateException("وضعیت چک قبلاً نهایی شده است")
+            val kind = current[0]; val party = current[1]; val amount = current[2].toLong()
+            postCheckJournal(database, checkId, "ISSUED", if (kind == "دریافتی") 1202 else 2101, if (kind == "دریافتی") 1201 else 2102, amount, "ثبت چک $kind شماره $checkId برای $party")
+            when (nextStatus) {
+                "وصول‌شده", "پرداخت‌شده" -> {
+                    val accountId = bankAccountId ?: throw IllegalArgumentException("حساب بانکی انتخاب نشده است")
+                    val balance = database.rawQuery("SELECT balance FROM bank_accounts WHERE id=?", arrayOf(accountId.toString())).use { cur -> if (cur.moveToFirst()) cur.getLong(0) else throw IllegalStateException("حساب بانکی پیدا نشد") }
+                    if (nextStatus == "پرداخت‌شده" && balance < amount) throw IllegalStateException("موجودی حساب بانکی برای پرداخت چک کافی نیست")
+                    val delta = if (nextStatus == "وصول‌شده") amount else -amount
+                    database.execSQL("UPDATE bank_accounts SET balance=balance+? WHERE id=?", arrayOf(delta, accountId))
+                    database.execSQL("INSERT INTO bank_transactions(account_id,kind,amount,description,party) VALUES(?,?,?,?,?)", arrayOf(accountId, if (nextStatus == "وصول‌شده") "واریز" else "برداشت", amount, "چک شماره $checkId - $nextStatus", party))
+                    if (nextStatus == "وصول‌شده") postCheckJournal(database, checkId, "CLEARED", 1102, 1202, amount, "وصول چک دریافتی #$checkId از $party")
+                    else postCheckJournal(database, checkId, "CLEARED", 2102, 1102, amount, "پرداخت چک #$checkId به $party")
+                }
+                "برگشتی", "لغوشده" -> {
+                    val debit = if (kind == "دریافتی") 1201 else 2102
+                    val credit = if (kind == "دریافتی") 1202 else 2101
+                    postCheckJournal(database, checkId, "REVERSED", debit, credit, amount, (if (nextStatus == "برگشتی") "برگشت" else "ابطال") + " چک #$checkId ($party)")
+                }
+                else -> throw IllegalArgumentException("وضعیت چک معتبر نیست")
+            }
+            val values = android.content.ContentValues().apply { put("status", nextStatus); if (bankAccountId != null) put("bank_account_id", bankAccountId) }
+            val changed = database.update("checks", values, "id=? AND status='در انتظار'", arrayOf(checkId.toString()))
+            if (changed != 1) throw IllegalStateException("وضعیت چک تغییر کرده است؛ دوباره بررسی کن")
+            database.setTransactionSuccessful()
+            checks()
+        } catch (e: Exception) {
+            toast("تغییر وضعیت ثبت نشد: ${e.message ?: "خطای نامشخص"}")
+        } finally {
+            if (database.inTransaction()) database.endTransaction()
+        }
     }
     private fun installments() {
         body.removeAllViews(); body.addView(txt("مدیریت اقساط و پرداخت‌ها",20,true))
