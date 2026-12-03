@@ -54,15 +54,23 @@ jobs:
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
-      - name: Restore persistent APK signing key
+      - name: Restore and verify persistent APK signing key
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
-          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
-            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hesabdari-debug.keystore"
-            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hesabdari-debug.keystore" >> "$GITHUB_ENV"
-          else
-            echo "Missing ANDROID_KEYSTORE_BASE64. Refusing to publish an APK with a temporary certificate." >&2
+          set -euo pipefail
+          if [ -z "${ANDROID_KEYSTORE_BASE64:-}" ] || [ -z "${ANDROID_KEYSTORE_PASSWORD:-}" ] || [ -z "${ANDROID_KEY_ALIAS:-}" ]; then
+            echo "Persistent signing secrets are incomplete. Refusing to build an installable APK." >&2
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/hesabdari-debug.keystore"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/hesabdari-debug.keystore" >> "$GITHUB_ENV"
+          actual="$(keytool -list -v -keystore "$RUNNER_TEMP/hesabdari-debug.keystore" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          expected="bed91286885814c41d86112c66ac3d0901de2c41ebf62669829bce7845a5b8"
+          if [ "$actual" != "$expected" ]; then
+            echo "Signing certificate mismatch. Expected the established v1.3.1 certificate; refusing to build." >&2
             exit 1
           fi
 
@@ -72,6 +80,22 @@ jobs:
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: gradle --no-daemon clean :app:assembleDebug
+
+      - name: Verify APK signature
+        run: |
+          set -euo pipefail
+          apk="app/build/outputs/apk/debug/app-debug.apk"
+          signer="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -n1)"
+          if [ -z "$signer" ]; then
+            echo "apksigner not found; refusing to publish an unverified APK." >&2
+            exit 1
+          fi
+          actual="$("$signer" verify --print-certs "$apk" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/{print $2; exit}' | tr -d ':' | tr '[:upper:]' '[:lower:]')"
+          expected="bed91286885814c41d86112c66ac3d0901de2c41ebf62669829bce7845a5b8"
+          if [ "$actual" != "$expected" ]; then
+            echo "Built APK certificate mismatch. Refusing to upload artifact." >&2
+            exit 1
+          fi
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
