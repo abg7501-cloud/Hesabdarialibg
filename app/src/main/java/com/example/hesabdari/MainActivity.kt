@@ -825,119 +825,209 @@ while (c.moveToNext()) {
             .longValueExact()
     }
 
-    private fun invoice(kind:String) {
-        val d=db.writableDatabase
-        val available=mutableListOf<Triple<Long,String,Double>>()
-        d.rawQuery("SELECT id,name,stock FROM items WHERE active=1 ORDER BY name",null).use { c ->
-            while(c.moveToNext()) available.add(Triple(c.getLong(0),c.getString(1),c.getDouble(2)))
+    private fun invoice(kind: String) {
+        body.removeAllViews()
+        body.addView(txt("ثبت فاکتور " + kind, 20, true))
+        val d = db.writableDatabase
+        val available = mutableListOf<Triple<Long, String, Double>>()
+        d.rawQuery("SELECT id,name,stock FROM items WHERE active=1 ORDER BY name", null).use { c ->
+            while (c.moveToNext()) available.add(Triple(c.getLong(0), c.getString(1), c.getDouble(2)))
         }
-        if(available.isEmpty()) {
-            AlertDialog.Builder(this).setMessage("ابتدا کالا ثبت کن.").setPositiveButton("باشه",null).show()
+        if (available.isEmpty()) {
+            body.addView(txt("ابتدا کالا ثبت کن."))
+            btn("بازگشت", ::home)
             return
         }
-        ask("ثبت فاکتور $kind",listOf("نام مشتری / خریدار","روش تسویه (نقدی یا اعتباری)","تاریخ فاکتور (مثلاً ۱۴۰۵/۰۹/۱۲)","توضیحات فاکتور")){ party ->
-            val checked=BooleanArray(available.size)
-            AlertDialog.Builder(this).setTitle("انتخاب کالاها (امکان انتخاب چند کالا)")
-                .setMultiChoiceItems(available.map{it.second}.toTypedArray(),checked){_,which,isChecked->checked[which]=isChecked}
-                .setPositiveButton("ادامه"){_,_->
-                    val selected=available.indices.filter{checked[it]}.map{available[it]}
-                    if(selected.isEmpty()){toast("حداقل یک کالا انتخاب کن");return@setPositiveButton}
-                    val lines=mutableListOf<InvoiceLine>()
-                    fun enterLine(index:Int) {
-                        if(index>=selected.size) {
-                            val total = try {
-                                lines.fold(0L) { acc, line -> Math.addExact(acc, line.total) }
-                            } catch (_: ArithmeticException) {
-                                toast("مبلغ کل فاکتور بیش از حد مجاز است")
-                                return
-                            }
-                            d.beginTransaction()
-                            try {
-                                var invoiceCogsTotal = 0L
-                                val header=android.content.ContentValues().apply {
-                                    put("kind",kind); put("party",party[0]); put("total",total); put("payment_method",if(party.getOrNull(1)?.contains("نقد") == true) "نقدی" else "اعتباری")
-                                }
-                                val invoiceId=d.insertOrThrow("invoices",null,header)
-                                for(line in lines) {
-                                    val values=android.content.ContentValues().apply {
-                                        put("invoice_id",invoiceId); put("item_id",line.itemId)
-                                        put("item_name",line.name); put("qty",line.qty)
-                                        put("price",line.price); put("line_total",line.total)
-                                    }
-                                    val oldStock = d.rawQuery("SELECT stock,avg_cost,active FROM items WHERE id=?", arrayOf(line.itemId.toString())).use { c ->
-                                        if (c.moveToFirst()) {
-                                            if (c.getInt(2) != 1) throw IllegalStateException("کالای «${line.name}» غیرفعال شده است")
-                                            Pair(c.getDouble(0), c.getDouble(1))
-                                        } else throw IllegalStateException("کالای «${line.name}» دیگر وجود ندارد")
-                                    }
-                                    val unitCost = if (kind == "فروش") oldStock.second.toLong().coerceAtLeast(0L) else line.price
-                                    values.put("unit_cost", unitCost)
-                                    values.put("cogs_total", if (kind == "فروش") BigDecimal.valueOf(line.qty).multiply(BigDecimal.valueOf(unitCost)).setScale(0, RoundingMode.HALF_UP).longValueExact() else 0L)
-                                    d.insertOrThrow("invoice_lines",null,values)
-                                    if (kind == "فروش") invoiceCogsTotal = Math.addExact(invoiceCogsTotal, values.getAsLong("cogs_total") ?: 0L)
-                                    if (kind == "خرید") {
-                                        val newStock = oldStock.first + line.qty
-                                        val newAverage = if (newStock > 0.0) ((oldStock.first * oldStock.second) + (line.qty * line.price.toDouble())) / newStock else line.price.toDouble()
-                                        d.execSQL("UPDATE items SET stock=?,avg_cost=? WHERE id=?", arrayOf(newStock, newAverage, line.itemId))
-                                    } else {
-                                        val changed = d.compileStatement(
-                                            "UPDATE items SET stock=stock-? WHERE id=? AND stock>=?"
-                                        ).run {
-                                            bindDouble(1, line.qty)
-                                            bindLong(2, line.itemId)
-                                            bindDouble(3, line.qty)
-                                            executeUpdateDelete()
-                                        }
-                                        if (changed != 1) throw IllegalStateException("موجودی ${line.name} کافی نیست")
-                                    }
-                                }
-                                postInvoiceJournal(d, invoiceId, kind, total, invoiceCogsTotal, party[0], if(party.getOrNull(1)?.contains("نقد") == true) "نقدی" else "اعتباری")
-                                d.setTransactionSuccessful()
-                                toast("فاکتور $kind با ${lines.size} قلم ثبت شد؛ مبلغ $total ریال")
-                            } catch(e:Exception) {
-                                toast("ثبت فاکتور انجام نشد: ${e.message ?: "خطای نامشخص"}")
-                            } finally { d.endTransaction() }
-                            home()
-                            return
+
+        body.addView(txt("طرف حساب", 15, true))
+        val partyInput = field("نام مشتری / خریدار")
+        body.addView(partyInput)
+        body.addView(txt("روش تسویه", 15, true))
+        val payment = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("اعتباری", "نقدی"))
+        }
+        body.addView(payment, LinearLayout.LayoutParams(-1, 52))
+        body.addView(txt("تاریخ فاکتور", 15, true))
+        val dateFormat = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val calendar = java.util.Calendar.getInstance()
+        val dateField = TextView(this).apply {
+            text = dateFormat.format(calendar.time)
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT
+            setTextColor(0xFF19372D.toInt())
+            setPadding(16, 13, 16, 13)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFFFFFFFF.toInt())
+                cornerRadius = 14f
+                setStroke(1, 0xFFD7E4DB.toInt())
+            }
+            setOnClickListener {
+                DatePickerDialog(this@MainActivity, { _, year, month, day ->
+                    calendar.set(year, month, day)
+                    text = dateFormat.format(calendar.time)
+                }, calendar.get(java.util.Calendar.YEAR), calendar.get(java.util.Calendar.MONTH), calendar.get(java.util.Calendar.DAY_OF_MONTH)).show()
+            }
+        }
+        body.addView(dateField, LinearLayout.LayoutParams(-1, 54))
+        body.addView(txt("اقلام فاکتور", 16, true))
+
+        data class InvoiceInput(val card: LinearLayout, val item: Spinner, val quantity: EditText, val price: EditText)
+        val lineInputs = mutableListOf<InvoiceInput>()
+        val linesContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(linesContainer)
+
+        fun addLine() {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(12, 10, 12, 10)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = 14f
+                    setStroke(1, 0xFFDCE8E0.toInt())
+                }
+            }
+            val itemSpinner = Spinner(this).apply {
+                adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, available.map { it.second })
+            }
+            val inputs = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            val qty = field("تعداد")
+            qty.setText("1")
+            val price = field("قیمت واحد به ریال")
+            inputs.addView(qty, LinearLayout.LayoutParams(0, -2, 0.7f).apply { marginEnd = 5 })
+            inputs.addView(price, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 5 })
+            val remove = Button(this).apply {
+                text = "حذف این قلم"
+                isAllCaps = false
+                setOnClickListener {
+                    val index = lineInputs.indexOfFirst { it.card === card }
+                    if (index >= 0) lineInputs.removeAt(index)
+                    linesContainer.removeView(card)
+                }
+            }
+            itemSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val itemId = available[position].first
+                    val column = if (kind == "خرید") "buy" else "sell"
+                    val suggested = d.rawQuery("SELECT " + column + " FROM items WHERE id=?", arrayOf(itemId.toString())).use { c ->
+                        if (c.moveToFirst()) c.getLong(0).toString() else "0"
+                    }
+                    price.setText(suggested)
+                }
+            }
+            card.addView(itemSpinner)
+            card.addView(inputs)
+            card.addView(remove)
+            linesContainer.addView(card, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 9 })
+            lineInputs.add(InvoiceInput(card, itemSpinner, qty, price))
+        }
+
+        addLine()
+        btn("افزودن قلم کالا") { addLine() }
+        body.addView(txt("توضیحات فاکتور", 15, true))
+        val notes = field("توضیحات اختیاری")
+        notes.minLines = 3
+        notes.gravity = Gravity.TOP or Gravity.RIGHT
+        body.addView(notes)
+
+        btn("ثبت نهایی فاکتور") {
+            val partyName = partyInput.text.toString().trim()
+            val invoiceDate = dateField.text.toString().trim()
+            if (partyName.isBlank()) {
+                toast("نام طرف حساب را وارد کن")
+                return@btn
+            }
+            if (!invoiceDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                toast("تاریخ فاکتور معتبر نیست")
+                return@btn
+            }
+            if (lineInputs.isEmpty()) {
+                toast("حداقل یک قلم کالا اضافه کن")
+                return@btn
+            }
+            val invoiceLines = mutableListOf<InvoiceLine>()
+            try {
+                for (input in lineInputs) {
+                    val selected = input.item.selectedItemPosition
+                    if (selected !in available.indices) throw IllegalArgumentException("کالا را انتخاب کن")
+                    val item = available[selected]
+                    val qty = parseDoubleField(input.quantity.text.toString()) ?: 0.0
+                    val priceValue = parseLongField(input.price.text.toString()) ?: -1L
+                    if (!qty.isFinite() || qty <= 0.0 || BigDecimal.valueOf(qty).scale().coerceAtLeast(0) > 3 || priceValue < 0L) {
+                        throw IllegalArgumentException("تعداد و قیمت یکی از اقلام معتبر نیست")
+                    }
+                    if (kind == "فروش" && qty > item.third) throw IllegalArgumentException("موجودی " + item.second + " کافی نیست")
+                    invoiceLines.add(InvoiceLine(item.first, item.second, qty, priceValue))
+                }
+                val total = invoiceLines.fold(0L) { acc, line -> Math.addExact(acc, line.total) }
+                d.beginTransaction()
+                try {
+                    var cogsTotal = 0L
+                    val method = payment.selectedItem?.toString() ?: "اعتباری"
+                    val header = android.content.ContentValues().apply {
+                        put("kind", kind)
+                        put("party", partyName)
+                        put("total", total)
+                        put("payment_method", method)
+                        put("created", invoiceDate + " 12:00:00")
+                        put("description", notes.text.toString().trim())
+                    }
+                    val invoiceId = d.insertOrThrow("invoices", null, header)
+                    for (line in invoiceLines) {
+                        val current = d.rawQuery("SELECT stock,avg_cost,active FROM items WHERE id=?", arrayOf(line.itemId.toString())).use { c ->
+                            if (!c.moveToFirst() || c.getInt(2) != 1) throw IllegalStateException("کالای " + line.name + " دیگر فعال نیست")
+                            Pair(c.getDouble(0), c.getDouble(1))
                         }
-                        val item=selected[index]
-                        val defaultPrice=d.rawQuery("SELECT "+(if(kind=="خرید")"buy" else "sell")+" FROM items WHERE id=?",arrayOf(item.first.toString())).use{c->if(c.moveToFirst())c.getLong(0).toString() else "0"}
-                        ask("ردیف ${index+1}: ${item.second}",listOf("تعداد (موجودی فعلی: ${item.third})","قیمت واحد به ریال (پیشنهادی: $defaultPrice)")){v->
-                            val qty=v[0].toDoubleOrNull()?:0.0
-                            val price=v[1].toLongOrNull()?:-1L
-                            val lineTotal=qty*price.toDouble()
-                            if(!qty.isFinite() || qty<=0 || BigDecimal.valueOf(qty).scale().coerceAtLeast(0)>3 || price<0 || !lineTotal.isFinite()) {
-                                toast("تعداد (حداکثر سه رقم اعشار) و قیمت را درست وارد کن")
-                                return@ask
+                        val unitCost = if (kind == "فروش") current.second.toLong().coerceAtLeast(0L) else line.price
+                        val cogs = if (kind == "فروش") BigDecimal.valueOf(line.qty).multiply(BigDecimal.valueOf(unitCost)).setScale(0, RoundingMode.HALF_UP).longValueExact() else 0L
+                        val values = android.content.ContentValues().apply {
+                            put("invoice_id", invoiceId)
+                            put("item_id", line.itemId)
+                            put("item_name", line.name)
+                            put("qty", line.qty)
+                            put("price", line.price)
+                            put("line_total", line.total)
+                            put("unit_cost", unitCost)
+                            put("cogs_total", cogs)
+                        }
+                        d.insertOrThrow("invoice_lines", null, values)
+                        cogsTotal = Math.addExact(cogsTotal, cogs)
+                        if (kind == "خرید") {
+                            val newStock = current.first + line.qty
+                            val newAverage = if (newStock > 0.0) ((current.first * current.second) + (line.qty * line.price.toDouble())) / newStock else line.price.toDouble()
+                            d.execSQL("UPDATE items SET stock=?,avg_cost=? WHERE id=?", arrayOf(newStock, newAverage, line.itemId))
+                        } else {
+                            val changed = d.compileStatement("UPDATE items SET stock=stock-? WHERE id=? AND stock>=?").run {
+                                bindDouble(1, line.qty)
+                                bindLong(2, line.itemId)
+                                bindDouble(3, line.qty)
+                                executeUpdateDelete()
                             }
-                            val line = try { InvoiceLine(item.first,item.second,qty,price).also { it.total } }
-                                catch (_: ArithmeticException) {
-                                    toast("مبلغ این ردیف بیش از حد مجاز است")
-                                    return@ask
-                                }
-                            if(kind=="فروش" && qty>item.third) {toast("موجودی ${item.second} کافی نیست");return@ask}
-                            lines.add(line)
-                            enterLine(index+1)
+                            if (changed != 1) throw IllegalStateException("موجودی " + line.name + " کافی نیست")
                         }
                     }
-                    enterLine(0)
+                    postInvoiceJournal(d, invoiceId, kind, total, cogsTotal, partyName, method)
+                    if (method == "نقدی") {
+                        d.execSQL("INSERT INTO cash(kind,title,party,amount) VALUES(?,?,?,?)",
+                            arrayOf(if (kind == "فروش") "درآمد" else "هزینه", "تسویه نقدی فاکتور #" + invoiceId, partyName, total))
+                        d.execSQL("INSERT INTO invoice_settlements(invoice_id,amount,method,description) VALUES(?,?,?,?)",
+                            arrayOf(invoiceId, total, "نقدی", "تسویه هنگام صدور فاکتور"))
+                    }
+                    d.setTransactionSuccessful()
+                    toast("فاکتور " + kind + " شماره " + invoiceId + " ثبت شد؛ مبلغ " + total + " ریال")
+                    home()
+                } finally {
+                    d.endTransaction()
                 }
-                .setNegativeButton("انصراف", null)
-.show()
-.also { dialog ->
-    dialog.window?.setBackgroundDrawable(
-        android.graphics.drawable.GradientDrawable().apply {
-            setColor(0xFFF3F7F5.toInt())
-                        cornerRadius = 22f
+            } catch (e: Exception) {
+                toast("ثبت فاکتور انجام نشد: " + (e.message ?: "خطای نامشخص"))
+            }
         }
-    )
-    dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-        .setTextColor(0xFF2196F3.toInt())
-        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)
-        .setTextColor(0xFFE85D75.toInt())
+        btn("انصراف و بازگشت") { home() }
     }
-}
-}
 
     private fun saveVoiceCheckDraft(draft: VoiceConversationEngine.CheckDraft) {
         val kind = draft.kind?.trim().orEmpty()
