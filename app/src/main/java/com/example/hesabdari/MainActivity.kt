@@ -1646,6 +1646,7 @@ private fun invoiceHistory() {
             private fun categoryText(value: String): TextView = TextView(this@MainActivity).apply {
                 text = value; textSize = 15f; gravity = Gravity.CENTER
                 setTextColor(0xFF222222.toInt()); setPadding(4, 0, 4, 0)
+                layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                 setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false
             }
             override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View = categoryText(getItem(position) ?: "")
