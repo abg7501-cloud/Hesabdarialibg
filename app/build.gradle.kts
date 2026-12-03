@@ -11,9 +11,9 @@ android {
         applicationId = "com.example.hesabdari.stable"
         minSdk = 23
         targetSdk = 28
-        versionCode = 28
+        versionCode = 29
         // Adds invoice-linked cash and bank settlement tracking while preserving existing accounting data.
-        versionName = "1.3.4"
+        versionName = "1.3.5"
 
         // The target phone (Galaxy A54) uses ARM64; omit unused emulator/x86 native runtimes.
         ndk {
