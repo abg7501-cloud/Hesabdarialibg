@@ -11,9 +11,9 @@ android {
         applicationId = "com.example.hesabdari.stable"
         minSdk = 23
         targetSdk = 28
-        versionCode = 31
+        versionCode = 32
         // Adds invoice settlements and bank-linked check lifecycle accounting while preserving existing data.
-        versionName = "1.3.7"
+        versionName = "1.3.8"
 
         // The target phone (Galaxy A54) uses ARM64; omit unused emulator/x86 native runtimes.
         ndk {
