@@ -38,7 +38,7 @@ import android.util.Base64
 import android.view.*
 import android.widget.*
 
-class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 6) {
+class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 7) {
     override fun onCreate(d: SQLiteDatabase) {
         d.execSQL("CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT,address TEXT,kind TEXT)")
         d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد',active INTEGER NOT NULL DEFAULT 1)")
