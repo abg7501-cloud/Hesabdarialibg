@@ -327,38 +327,148 @@ private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit
         c.close()
     }
     
+    private fun sectionTabs(selected: String) {
+        val tabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        val entries = listOf(
+            "گزارش‌ها" to { reports() },
+            "اقساط" to { installments() },
+            "چک‌ها" to { checks() },
+            "درآمدها" to { cashList("درآمد") },
+            "هزینه‌ها" to { cashList("هزینه") }
+        )
+        entries.forEach { (label, action) ->
+            val tab = TextView(this).apply {
+                text = label
+                gravity = Gravity.CENTER
+                textSize = 12f
+                setTextColor(if (label == selected) Color.WHITE else 0xFF59645E.toInt())
+                setPadding(4, 13, 4, 13)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (label == selected) 0xFF1674C5.toInt() else 0xFFF4F5F4.toInt())
+                    setStroke(1, 0xFFE0E5E2.toInt())
+                }
+                setOnClickListener { action() }
+            }
+            tabs.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        body.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+    }
+
+    private fun cashList(kind: String) {
+        body.removeAllViews()
+        sectionTabs(if (kind == "درآمد") "درآمدها" else "هزینه‌ها")
+        val color = if (kind == "درآمد") 0xFF15945E.toInt() else 0xFFC62828.toInt()
+        body.addView(txt("فهرست $kind ها", 19, true))
+        val table = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setStroke(1, 0xFFE0E5E2.toInt())
+            }
+        }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setBackgroundColor(0xFFF0F2F1.toInt())
+            setPadding(4, 5, 4, 5)
+        }
+        fun cell(parent: LinearLayout, value: String, weight: Float, textColor: Int, bold: Boolean = false) {
+            parent.addView(TextView(this).apply {
+                text = value
+                gravity = Gravity.CENTER
+                textSize = 12f
+                setTextColor(textColor)
+                if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setPadding(2, 7, 2, 7)
+                maxLines = 2
+            }, LinearLayout.LayoutParams(0, -2, weight))
+        }
+        cell(header, "تاریخ", 0.9f, 0xFF1976C8.toInt(), true)
+        cell(header, "شرح / طرف حساب", 1.5f, 0xFF1976C8.toInt(), true)
+        cell(header, "مبلغ (ریال)", 1.1f, 0xFF1976C8.toInt(), true)
+        table.addView(header)
+        var total = 0L
+        var today = 0L
+        val records = mutableListOf<Array<String>>()
+        db.readableDatabase.rawQuery("SELECT COALESCE(created,''),COALESCE(title,''),COALESCE(party,''),amount FROM cash WHERE kind=? ORDER BY id DESC", arrayOf(kind)).use { c ->
+            while (c.moveToNext()) {
+                val amount = c.getLong(3)
+                total += amount
+                if (c.getString(0).take(10) == java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())) today += amount
+                records.add(arrayOf(c.getString(0).take(10).replace('-', '/'), c.getString(1), c.getString(2), formatGrouped(amount)))
+            }
+        }
+        if (records.isEmpty()) {
+            table.addView(TextView(this).apply {
+                text = "هنوز موردی ثبت نشده است"
+                gravity = Gravity.CENTER
+                textSize = 15f
+                setTextColor(0xFF78837D.toInt())
+                setPadding(12, 30, 12, 30)
+            })
+        } else records.forEachIndexed { index, record ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setBackgroundColor(if (index % 2 == 0) Color.WHITE else 0xFFF4F4F4.toInt())
+                setPadding(4, 4, 4, 4)
+            }
+            cell(row, record[0], 0.9f, 0xFF626A66.toInt())
+            cell(row, record[1] + if (record[2].isNotBlank()) "\\n" + record[2] else "", 1.5f, 0xFF626A66.toInt())
+            cell(row, record[3], 1.1f, color, true)
+            table.addView(row)
+            if (index != records.lastIndex) table.addView(View(this).apply { setBackgroundColor(0xFFE7E9E8.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+        }
+        body.addView(table, LinearLayout.LayoutParams(-1, 0, 1f))
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 10, 12, 10)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xFF26323C.toInt())
+                cornerRadius = 12f
+            }
+        }
+        footer.addView(TextView(this).apply {
+            text = "$kind های امروز: ${formatGrouped(today)} ریال     مجموع: ${formatGrouped(total)} ریال"
+            gravity = Gravity.RIGHT
+            textSize = 15f
+            setTextColor(Color.WHITE)
+        })
+        val actions = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        fun action(label: String, bg: Int, callback: () -> Unit) {
+            val b = Button(this).apply {
+                text = label; isAllCaps = false; textSize = 13f; setTextColor(Color.WHITE)
+                minHeight = 54
+                background = android.graphics.drawable.GradientDrawable().apply { setColor(bg); cornerRadius = 9f }
+                setOnClickListener { callback() }
+            }
+            actions.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 3; marginEnd = 3 })
+        }
+        action("ثبت $kind جدید", if (kind == "درآمد") 0xFF00A968.toInt() else 0xFFF04412.toInt()) {
+            ask("ثبت $kind", listOf("شرح", "نام طرف حساب (اختیاری)", "مبلغ به ریال")) { values ->
+                val amount = values[2].toLongOrNull()
+                if (values[0].isBlank() || amount == null || amount <= 0L) {
+                    toast("شرح و مبلغ مثبت معتبر را وارد کنید"); return@ask
+                }
+                db.writableDatabase.execSQL("INSERT INTO cash(kind,title,party,amount) VALUES(?,?,?,?)", arrayOf(kind, values[0].trim(), values[1].trim(), amount))
+                toast("$kind ثبت شد"); cashList(kind)
+            }
+        }
+        action("خروجی فایل", 0xFF079DDA.toInt(), ::exportMenu)
+        footer.addView(actions)
+        body.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
+    }
+
 private fun home() {
     // Dashboard presentation refresh; existing navigation and accounting data remain intact.
     body.removeAllViews()
     val d = db.readableDatabase
     fun sum(q: String): Long = d.rawQuery(q, null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
-    val tabs = LinearLayout(this).apply {
-        orientation = LinearLayout.HORIZONTAL
-        layoutDirection = View.LAYOUT_DIRECTION_RTL
-    }
-    fun tab(label: String, action: () -> Unit, selected: Boolean = false) {
-        val b = TextView(this).apply {
-            text = label
-            gravity = Gravity.CENTER
-            textSize = 12f
-            setTypeface(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
-            setTextColor(if (selected) Color.WHITE else 0xFF59645E.toInt())
-            setPadding(5, 14, 5, 14)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (selected) 0xFF1674C5.toInt() else 0xFFF4F5F4.toInt())
-                setStroke(1, 0xFFE0E5E2.toInt())
-            }
-            setOnClickListener { action() }
-        }
-        tabs.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
-    }
-    tab("گزارش‌ها", ::reports)
-    tab("اقساط", ::installments)
-    tab("چک‌ها", ::checks)
-    tab("درآمدها", { home() }, true)
-    tab("هزینه‌ها", ::cash)
-    body.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+    sectionTabs("درآمدها")
 
     fun cell(parent: LinearLayout, value: String, weight: Float, color: Int, bold: Boolean = false) {
         parent.addView(TextView(this).apply {
@@ -999,17 +1109,7 @@ private fun invoiceHistory() {
         btn("بازگشت",::home)
     }
 
-    private fun cash() {
-        AlertDialog.Builder(this).setTitle("نوع تراکنش").setItems(arrayOf("درآمد","هزینه")){_,i->
-            val kind=if(i==0)"درآمد" else "هزینه"
-            ask("ثبت $kind",listOf("شرح","نام طرف حساب (اختیاری)","مبلغ به ریال")){v->
-                val n=v[2].toLongOrNull()
-                if(v[0].isBlank() || n == null || n <= 0L) { toast("شرح و مبلغ مثبت معتبر را وارد کنید"); return@ask }
-                db.writableDatabase.execSQL("INSERT INTO cash(kind,title,party,amount) VALUES(?,?,?,?)",arrayOf(kind,v[0],v[1],n))
-                toast("$kind ثبت شد");home()
-            }
-        }.show()
-    }
+    private fun cash() { cashList("هزینه") }
     private fun bankAccounts() {
         body.removeAllViews()
         body.addView(txt("حساب‌های بانکی و گردش حساب", 20, true))
@@ -1188,7 +1288,7 @@ private fun invoiceHistory() {
     }
 
     private fun checks() {
-        body.removeAllViews(); body.addView(txt("مدیریت چک‌ها",20,true))
+        body.removeAllViews(); sectionTabs("چک‌ها"); body.addView(txt("مدیریت چک‌ها",20,true))
         btn("ثبت چک") { ask("چک جدید", listOf("دریافتی یا پرداختی", "نام طرف حساب", "شماره چک", "مبلغ به ریال", "تاریخ سررسید")) { v ->
             val kind = v[0].trim()
             val party = v[1].trim()
@@ -1322,7 +1422,7 @@ private fun invoiceHistory() {
         }
     }
     private fun installments() {
-        body.removeAllViews(); body.addView(txt("مدیریت اقساط و پرداخت‌ها",20,true))
+        body.removeAllViews(); sectionTabs("اقساط"); body.addView(txt("مدیریت اقساط و پرداخت‌ها",20,true))
         btn("ثبت قسط") { ask("قسط جدید", listOf("عنوان / طرف حساب", "مبلغ به ریال", "تاریخ سررسید")) { v ->
             val amount=v[1].toLongOrNull()
             if(v[0].isBlank() || amount==null || amount<=0 || v[2].isBlank()) { toast("اطلاعات قسط معتبر نیست"); return@ask }
@@ -1439,6 +1539,7 @@ private fun invoiceHistory() {
 
     private fun reports() {
         body.removeAllViews()
+        sectionTabs("گزارش‌ها")
         body.addView(txt("گزارش مالی و سود کالا", 20, true))
         val d = db.readableDatabase
         fun total(q: String) = d.rawQuery(q, null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
