@@ -1235,7 +1235,13 @@ while (c.moveToNext()) {
                         put("unit_cost", unitCost); put("cogs_total", cogs)
                     }
                     d.insertOrThrow("invoice_lines", null, line)
-                    postInvoiceJournal(d, invoiceId, kind, total, cogs, party)
+                    postInvoiceJournal(d, invoiceId, kind, total, cogs, party, payment)
+                    if (payment == "نقدی") {
+                        d.execSQL("INSERT INTO cash(kind,title,party,amount) VALUES(?,?,NULL,?)",
+                            arrayOf(if (kind == "فروش") "درآمد" else "هزینه", "پرداخت نقدی فاکتور #$invoiceId", total))
+                        d.execSQL("INSERT INTO invoice_settlements(invoice_id,amount,method,description) VALUES(?,?,?,?)",
+                            arrayOf(invoiceId, total, "نقدی", "پرداخت هنگام صدور فاکتور"))
+                    }
                     if (kind == "خرید") {
                         val newStock = current.first + qty
                         val newAverage = if (newStock > 0.0) ((current.first * current.second) + (qty * price.toDouble())) / newStock else price.toDouble()
@@ -1623,11 +1629,12 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
         btn("بازگشت",::home)
     }
 
-    private fun postInvoiceJournal(database: SQLiteDatabase, invoiceId: Long, kind: String, total: Long, cogsTotal: Long, party: String) {
+    private fun postInvoiceJournal(database: SQLiteDatabase, invoiceId: Long, kind: String, total: Long, cogsTotal: Long, party: String, paymentMethod: String = "اعتباری") {
         val sourceKey = "INVOICE:$invoiceId"
         val alreadyPosted = database.rawQuery("SELECT 1 FROM journal_entries WHERE source_key=? LIMIT 1", arrayOf(sourceKey)).use { it.moveToFirst() }
         if (alreadyPosted) return
         val isSale = kind == "فروش"
+        val paidInCash = paymentMethod == "نقدی"
         val date = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
         val description = if (isSale) "صدور فاکتور فروش #$invoiceId برای $party" else "صدور فاکتور خرید #$invoiceId از $party"
         val header = android.content.ContentValues().apply { put("entry_date", date); put("description", description); put("status", "POSTED"); put("source_key", sourceKey) }
@@ -1637,12 +1644,12 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
             database.insertOrThrow("journal_lines", null, values)
         }
         if (isSale) {
-            line(1201, total, 0L)
+            line(if (paidInCash) 1101 else 1201, total, 0L)
             line(4101, 0L, total)
             if (cogsTotal > 0L) { line(5101, cogsTotal, 0L); line(1301, 0L, cogsTotal) }
         } else {
             line(1301, total, 0L)
-            line(2101, 0L, total)
+            line(if (paidInCash) 1101 else 2101, 0L, total)
         }
         val audit = android.content.ContentValues().apply { put("action", "POST_INVOICE"); put("details", "فاکتور $invoiceId، نوع $kind، مبلغ $total، بهای تمام‌شده $cogsTotal ریال") }
         database.insert("accounting_audit", null, audit)
