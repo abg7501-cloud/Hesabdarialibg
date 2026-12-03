@@ -436,7 +436,30 @@ private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit
 }
     private fun rows(sql:String, render:(Cursor)->String) {
         val c=db.readableDatabase.rawQuery(sql,null)
-        while(c.moveToNext()) body.addView(txt(render(c)))
+        while(c.moveToNext()) {
+            val content = render(c)
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 14, 16, 14)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = 18f
+                    setStroke(1, 0xFFDCE9E1.toInt())
+                }
+                elevation = 2f
+            }
+            card.addView(TextView(this).apply {
+                text = content
+                textSize = 14f
+                setTextColor(0xFF40564A.toInt())
+                gravity = Gravity.RIGHT
+                textDirection = View.TEXT_DIRECTION_RTL
+                setLineSpacing(3f, 1.05f)
+            })
+            body.addView(card, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = 10
+            })
+        }
         c.close()
     }
     
