@@ -968,6 +968,7 @@ while (c.moveToNext()) {
                             }
                             d.beginTransaction()
                             try {
+                                var invoiceCogsTotal = 0L
                                 val header=android.content.ContentValues().apply {
                                     put("kind",kind); put("party",party[0]); put("total",total)
                                 }
@@ -988,6 +989,7 @@ while (c.moveToNext()) {
                                     values.put("unit_cost", unitCost)
                                     values.put("cogs_total", if (kind == "فروش") BigDecimal.valueOf(line.qty).multiply(BigDecimal.valueOf(unitCost)).setScale(0, RoundingMode.HALF_UP).longValueExact() else 0L)
                                     d.insertOrThrow("invoice_lines",null,values)
+                                    if (kind == "فروش") invoiceCogsTotal = Math.addExact(invoiceCogsTotal, values.getAsLong("cogs_total") ?: 0L)
                                     if (kind == "خرید") {
                                         val newStock = oldStock.first + line.qty
                                         val newAverage = if (newStock > 0.0) ((oldStock.first * oldStock.second) + (line.qty * line.price.toDouble())) / newStock else line.price.toDouble()
@@ -1004,6 +1006,7 @@ while (c.moveToNext()) {
                                         if (changed != 1) throw IllegalStateException("موجودی ${line.name} کافی نیست")
                                     }
                                 }
+                                postInvoiceJournal(d, invoiceId, kind, total, invoiceCogsTotal, party[0])
                                 d.setTransactionSuccessful()
                                 toast("فاکتور $kind با ${lines.size} قلم ثبت شد؛ مبلغ $total ریال")
                             } catch(e:Exception) {
@@ -1232,6 +1235,7 @@ while (c.moveToNext()) {
                         put("unit_cost", unitCost); put("cogs_total", cogs)
                     }
                     d.insertOrThrow("invoice_lines", null, line)
+                    postInvoiceJournal(d, invoiceId, kind, total, cogs, party)
                     if (kind == "خرید") {
                         val newStock = current.first + qty
                         val newAverage = if (newStock > 0.0) ((current.first * current.second) + (qty * price.toDouble())) / newStock else price.toDouble()
@@ -1617,6 +1621,31 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
         body.addView(txt("این گزارش بر مبنای میانگین موزون متحرک محاسبه می‌شود و جایگزین دفاتر قانونی/مالیاتی نیست."))
         btn("مانده طرف‌حساب‌ها",::partyBalances)
         btn("بازگشت",::home)
+    }
+
+    private fun postInvoiceJournal(database: SQLiteDatabase, invoiceId: Long, kind: String, total: Long, cogsTotal: Long, party: String) {
+        val sourceKey = "INVOICE:$invoiceId"
+        val alreadyPosted = database.rawQuery("SELECT 1 FROM journal_entries WHERE source_key=? LIMIT 1", arrayOf(sourceKey)).use { it.moveToFirst() }
+        if (alreadyPosted) return
+        val isSale = kind == "فروش"
+        val date = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val description = if (isSale) "صدور فاکتور فروش #$invoiceId برای $party" else "صدور فاکتور خرید #$invoiceId از $party"
+        val header = android.content.ContentValues().apply { put("entry_date", date); put("description", description); put("status", "POSTED"); put("source_key", sourceKey) }
+        val entryId = database.insertOrThrow("journal_entries", null, header)
+        fun line(account: Int, debitAmount: Long, creditAmount: Long) {
+            val values = android.content.ContentValues().apply { put("entry_id", entryId); put("account_code", account); put("debit", debitAmount); put("credit", creditAmount) }
+            database.insertOrThrow("journal_lines", null, values)
+        }
+        if (isSale) {
+            line(1201, total, 0L)
+            line(4101, 0L, total)
+            if (cogsTotal > 0L) { line(5101, cogsTotal, 0L); line(1301, 0L, cogsTotal) }
+        } else {
+            line(1301, total, 0L)
+            line(2101, 0L, total)
+        }
+        val audit = android.content.ContentValues().apply { put("action", "POST_INVOICE"); put("details", "فاکتور $invoiceId، نوع $kind، مبلغ $total، بهای تمام‌شده $cogsTotal ریال") }
+        database.insert("accounting_audit", null, audit)
     }
 
     private fun postSettlementJournal(database: SQLiteDatabase, settlementId: Long, invoiceId: Long, amount: Long, incoming: Boolean, method: String, party: String) {
