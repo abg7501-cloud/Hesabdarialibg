@@ -38,7 +38,7 @@ import android.util.Base64
 import android.view.*
 import android.widget.*
 
-class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 7) {
+class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 8) {
     override fun onCreate(d: SQLiteDatabase) {
         d.execSQL("CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT,address TEXT,kind TEXT)")
         d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد',active INTEGER NOT NULL DEFAULT 1)")
@@ -54,6 +54,26 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 7) {
         d.execSQL("CREATE TABLE bank_accounts(id INTEGER PRIMARY KEY AUTOINCREMENT,bank_name TEXT NOT NULL,title TEXT NOT NULL UNIQUE,account_number TEXT,opening_balance INTEGER NOT NULL DEFAULT 0,balance INTEGER NOT NULL DEFAULT 0)")
         d.execSQL("CREATE TABLE bank_transactions(id INTEGER PRIMARY KEY AUTOINCREMENT,account_id INTEGER NOT NULL,kind TEXT NOT NULL,amount INTEGER NOT NULL,description TEXT,party TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(account_id) REFERENCES bank_accounts(id))")
         d.execSQL("CREATE TABLE invoice_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,bank_account_id INTEGER,description TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(invoice_id) REFERENCES invoices(id),FOREIGN KEY(bank_account_id) REFERENCES bank_accounts(id))")
+        ensureAccountingTables(d)
+    }
+    private fun ensureAccountingTables(d: SQLiteDatabase) {
+        d.execSQL("CREATE TABLE IF NOT EXISTS accounts(code INTEGER PRIMARY KEY,title TEXT NOT NULL)")
+        d.execSQL("CREATE TABLE IF NOT EXISTS journal_entries(id INTEGER PRIMARY KEY AUTOINCREMENT,entry_date TEXT NOT NULL,description TEXT NOT NULL,status TEXT NOT NULL DEFAULT 'POSTED',source_key TEXT UNIQUE)")
+        d.execSQL("CREATE TABLE IF NOT EXISTS journal_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,entry_id INTEGER NOT NULL,account_code INTEGER NOT NULL,debit INTEGER NOT NULL DEFAULT 0,credit INTEGER NOT NULL DEFAULT 0)")
+        d.execSQL("CREATE TABLE IF NOT EXISTS accounting_audit(id INTEGER PRIMARY KEY AUTOINCREMENT,action TEXT NOT NULL,details TEXT,created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
+        val seed = listOf(
+            1101 to "صندوق", 1102 to "بانک", 1103 to "تنخواه گردان",
+            1201 to "حساب‌های دریافتنی", 1202 to "اسناد دریافتنی", 1301 to "موجودی کالا",
+            1401 to "دارایی ثابت", 2101 to "حساب‌های پرداختنی", 2102 to "اسناد پرداختنی",
+            2201 to "تسهیلات و وام", 3101 to "سرمایه", 3102 to "سود و زیان انباشته",
+            4101 to "فروش", 4102 to "درآمد خدمات", 4201 to "برگشت از فروش و تخفیفات",
+            5101 to "بهای تمام‌شده کالای فروش‌رفته", 6101 to "هزینه حقوق", 6102 to "هزینه اجاره",
+            6103 to "هزینه حمل", 6104 to "هزینه آب و برق و گاز"
+        )
+        for ((code, title) in seed) {
+            val values = android.content.ContentValues().apply { put("code", code); put("title", title) }
+            d.insertWithOnConflict("accounts", null, values, SQLiteDatabase.CONFLICT_IGNORE)
+        }
     }
     override fun onUpgrade(d: SQLiteDatabase, old: Int, now: Int) {
         if (old < 2) {
@@ -76,6 +96,7 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 7) {
         if (old < 7) {
             d.execSQL("CREATE TABLE IF NOT EXISTS invoice_settlements(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER NOT NULL,amount INTEGER NOT NULL,method TEXT NOT NULL,bank_account_id INTEGER,description TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(invoice_id) REFERENCES invoices(id),FOREIGN KEY(bank_account_id) REFERENCES bank_accounts(id))")
         }
+        if (old < 8) ensureAccountingTables(d)
         if (old < 3) {
             d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
             d.execSQL("UPDATE items SET avg_cost=buy WHERE avg_cost=0")
@@ -1598,6 +1619,24 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
         btn("بازگشت",::home)
     }
 
+    private fun postSettlementJournal(database: SQLiteDatabase, settlementId: Long, invoiceId: Long, amount: Long, incoming: Boolean, method: String, party: String) {
+        val sourceKey = "INVOICE_SETTLEMENT:$settlementId"
+        val alreadyPosted = database.rawQuery("SELECT 1 FROM journal_entries WHERE source_key=? LIMIT 1", arrayOf(sourceKey)).use { it.moveToFirst() }
+        if (alreadyPosted) return
+        val cashOrBank = if (method == "بانکی") 1102 else 1101
+        val debitAccount = if (incoming) cashOrBank else 2101
+        val creditAccount = if (incoming) 1201 else cashOrBank
+        val entryDate = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(java.util.Date())
+        val description = if (incoming) "دریافت بابت فاکتور فروش #$invoiceId از $party" else "پرداخت بابت فاکتور خرید #$invoiceId به $party"
+        val entry = android.content.ContentValues().apply { put("entry_date", entryDate); put("description", description); put("status", "POSTED"); put("source_key", sourceKey) }
+        val entryId = database.insertOrThrow("journal_entries", null, entry)
+        val debit = android.content.ContentValues().apply { put("entry_id", entryId); put("account_code", debitAccount); put("debit", amount); put("credit", 0L) }
+        database.insertOrThrow("journal_lines", null, debit)
+        val credit = android.content.ContentValues().apply { put("entry_id", entryId); put("account_code", creditAccount); put("debit", 0L); put("credit", amount) }
+        database.insertOrThrow("journal_lines", null, credit)
+        val audit = android.content.ContentValues().apply { put("action", "POST_INVOICE_SETTLEMENT"); put("details", "تسویه $settlementId، فاکتور $invoiceId، مبلغ $amount ریال") }
+        database.insert("accounting_audit", null, audit)
+    }
     private fun invoiceSettlements() {
         body.removeAllViews()
         body.addView(txt("دریافت و پرداخت فاکتورها", 20, true))
@@ -1648,10 +1687,13 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
                                     arrayOf(if (incoming) "درآمد" else "هزینه", "تسویه فاکتور #$invoiceId ${values[2].trim()}", amount)
                                 )
                             }
-                            writable.execSQL(
-                                "INSERT INTO invoice_settlements(invoice_id,amount,method,bank_account_id,description) VALUES(?,?,?,?,?)",
-                                arrayOf(invoiceId, amount, method, bankId, values[2].trim())
-                            )
+                            val settlementValues = android.content.ContentValues().apply {
+                                put("invoice_id", invoiceId); put("amount", amount); put("method", method)
+                                if (bankId != null) put("bank_account_id", bankId)
+                                put("description", values[2].trim())
+                            }
+                            val settlementId = writable.insertOrThrow("invoice_settlements", null, settlementValues)
+                            postSettlementJournal(writable, settlementId, invoiceId, amount, incoming, method, invoice.second)
                             writable.setTransactionSuccessful()
                         } catch (e: Exception) {
                             toast("ثبت تسویه انجام نشد: ${e.message ?: "خطای نامشخص"}")
