@@ -1597,6 +1597,32 @@ private fun invoiceHistory() {
             if (kind == "درآمد") 0xFF15945E.toInt() else 0xFFC62828.toInt())
     }
 
+    private fun monthlyComparisonReport() {
+        val rows = mutableListOf<List<String>>()
+        db.readableDatabase.rawQuery(
+            "SELECT periods.month, " +
+                "COALESCE((SELECT SUM(amount) FROM cash WHERE kind='درآمد' AND substr(created,1,7)=periods.month),0), " +
+                "COALESCE((SELECT SUM(amount) FROM cash WHERE kind='هزینه' AND substr(created,1,7)=periods.month),0) " +
+                "FROM (SELECT DISTINCT substr(created,1,7) AS month FROM cash) periods ORDER BY periods.month DESC",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val income = c.getLong(1)
+                val expense = c.getLong(2)
+                rows.add(listOf(c.getString(0).replace('-', '/'), formatGrouped(income) + " ریال", formatGrouped(expense) + " ریال", formatGrouped(income - expense) + " ریال"))
+            }
+        }
+        reportRows("مقایسه ماهانه درآمد و هزینه", listOf("ماه", "درآمد", "هزینه", "خالص"), rows, 0xFF2878B9.toInt())
+    }
+
+    private fun bankBalanceReport() {
+        val rows = mutableListOf<List<String>>()
+        db.readableDatabase.rawQuery("SELECT title,bank,balance FROM bank_accounts ORDER BY title", null).use { c ->
+            while (c.moveToNext()) rows.add(listOf(c.getString(0), c.getString(1), formatGrouped(c.getLong(2)) + " ریال"))
+        }
+        reportRows("گزارش موجودی حساب‌های بانکی", listOf("عنوان حساب", "بانک", "موجودی"), rows, 0xFF15945E.toInt())
+    }
+
     private fun checkReport() {
         val rows = mutableListOf<List<String>>()
         db.readableDatabase.rawQuery(
@@ -1678,6 +1704,8 @@ private fun invoiceHistory() {
         btn("گزارش روزانه هزینه", { cashPeriodReport("هزینه", false) })
         btn("گزارش ماهانه درآمد", { cashPeriodReport("درآمد", true) })
         btn("گزارش ماهانه هزینه", { cashPeriodReport("هزینه", true) })
+        btn("مقایسه ماهانه درآمد و هزینه", ::monthlyComparisonReport)
+        btn("گزارش موجودی حساب‌های بانکی", ::bankBalanceReport)
         btn("گزارش وضعیت چک‌ها", ::checkReport)
         btn("گزارش اقساط", ::installmentReport)
         btn("مانده طرف‌حساب‌ها", ::partyBalances)
