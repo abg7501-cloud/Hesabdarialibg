@@ -1026,6 +1026,25 @@ while (c.moveToNext()) {
 }
 }
 
+    private fun saveVoiceCheckDraft(draft: VoiceConversationEngine.CheckDraft) {
+        val kind = draft.kind?.trim().orEmpty()
+        val party = draft.party?.trim().orEmpty()
+        val amount = draft.amount
+        val due = draft.due?.trim().orEmpty()
+        if (kind !in listOf("دریافتی", "پرداختی") || party.isBlank() || amount == null || amount <= 0L || due.isBlank()) {
+            assistantReply("اطلاعات چک کامل یا معتبر نیست؛ چیزی ثبت نشد.")
+            return
+        }
+        try {
+            db.writableDatabase.execSQL("INSERT INTO checks(kind,party,number,amount,due) VALUES(?,?,?,?,?)", arrayOf(kind, party, draft.number, amount, due))
+            voiceEngine.clear()
+            checks()
+            assistantReply("چک $kind به نام $party با مبلغ $amount ریال و سررسید $due ثبت شد.")
+        } catch (e: Exception) {
+            assistantReply("ثبت چک انجام نشد: ${e.message ?: "خطای پایگاه داده"}")
+        }
+    }
+
     /** Persists a single-item voice invoice after explicit confirmation. */
     private fun showVoiceBankConfirmation() {
         val d = voiceEngine.bankDraft ?: return
@@ -1881,6 +1900,10 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
             is VoiceConversationEngine.Command.StartInvoice -> {
                 assistantReply("نام مشتری یا فروشنده را بگو.")
             }
+            is VoiceConversationEngine.Command.StartCheckRegistration -> {
+                checks()
+                assistantReply(voiceEngine.acceptCheckAnswer(" "))
+            }
             is VoiceConversationEngine.Command.StartContactRegistration -> {
                 contacts()
                 assistantReply(voiceEngine.acceptContactAnswer(" "))
@@ -1948,6 +1971,10 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                     items()
                     assistantReply(reply)
                     if(voiceEngine.itemDraft?.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
+                } else if (voiceEngine.checkDraft != null) {
+                    val reply = voiceEngine.acceptCheckAnswer(raw)
+                    checks()
+                    assistantReply(reply)
                 } else if (voiceEngine.contactDraft != null) {
                     val reply = voiceEngine.acceptContactAnswer(raw)
                     contacts()
@@ -1959,8 +1986,10 @@ body.addView(balanceCard, LinearLayout.LayoutParams(-1, -2).apply {
                 val bankDraft = voiceEngine.bankDraft
                 val itemDraft=voiceEngine.itemDraft
                 val contactDraft=voiceEngine.contactDraft
+                val checkDraft=voiceEngine.checkDraft
                 val draft = voiceEngine.draft
-                if (bankDraft != null && bankDraft.step == VoiceConversationEngine.BankStep.CONFIRMATION) saveVoiceBankDraft(bankDraft)
+                if (checkDraft != null && checkDraft.step == VoiceConversationEngine.CheckStep.CONFIRMATION) saveVoiceCheckDraft(checkDraft)
+                else if (bankDraft != null && bankDraft.step == VoiceConversationEngine.BankStep.CONFIRMATION) saveVoiceBankDraft(bankDraft)
                 else if(itemDraft!=null && itemDraft.step==VoiceConversationEngine.ItemStep.CONFIRMATION) showVoiceItemConfirmation()
                 else if (contactDraft != null && contactDraft.step == VoiceConversationEngine.ContactStep.CONFIRMATION) {
                     val name = contactDraft.name
