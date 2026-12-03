@@ -1638,13 +1638,22 @@ private fun invoiceHistory() {
             card.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 5; bottomMargin = 5 })
             card.addView(View(this).apply { setBackgroundColor(0xFFE5E5E5.toInt()) }, LinearLayout.LayoutParams(-1, 1).apply { setMargins(4, 2, 4, 2) })
         }
-        val categories = mutableListOf("همه دسته بندی ها")
+        val categories = mutableListOf("همه دسته‌ها")
         db.readableDatabase.rawQuery("SELECT DISTINCT title FROM cash WHERE kind=? AND TRIM(COALESCE(title,''))<>'' ORDER BY title", arrayOf(kind)).use { c ->
             while (c.moveToNext()) categories.add(c.getString(0))
         }
-        val spinner = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories)
+        val categoryAdapter = object : ArrayAdapter<String>(this, android.R.layout.simple_spinner_item, categories) {
+            private fun categoryText(value: String): TextView = TextView(this@MainActivity).apply {
+                text = value; textSize = 15f; gravity = Gravity.CENTER
+                setTextColor(0xFF222222.toInt()); setPadding(4, 0, 4, 0)
+                setSingleLine(true); ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false
+            }
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View = categoryText(getItem(position) ?: "")
+            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View = categoryText(getItem(position) ?: "").apply {
+                gravity = Gravity.CENTER_VERTICAL or Gravity.RIGHT; setPadding(12, 12, 12, 12)
+            }
         }
+        val spinner = Spinner(this).apply { adapter = categoryAdapter; setPadding(2, 0, 2, 0) }
         val categoryRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutDirection = View.LAYOUT_DIRECTION_LTR
@@ -1686,12 +1695,12 @@ private fun invoiceHistory() {
             val from = fromField.text.toString(); val to = toField.text.toString()
             if (from > to) toast("تاریخ شروع نباید بعد از تاریخ پایان باشد")
             else {
-                val selected = spinner.selectedItem?.toString() ?: "همه دسته بندی ها"
+                val selected = spinner.selectedItem?.toString() ?: "همه دسته‌ها"
                 val group = if (monthly) "substr(created,1,7)" else "date(created)"
-                val sql = "SELECT $group,COALESCE(SUM(amount),0),COUNT(*) FROM cash WHERE kind=? AND date(created)>=date(?) AND date(created)<=date(?) AND (?='همه دسته بندی ها' OR title=?) GROUP BY $group ORDER BY $group"
+                val sql = "SELECT $group,COALESCE(SUM(amount),0),COUNT(*) FROM cash WHERE kind=? AND date(created)>=date(?) AND date(created)<=date(?) AND (?=1 OR title=?) GROUP BY $group ORDER BY $group"
                 val values = mutableListOf<Pair<String, Long>>()
                 val detailRows = mutableListOf<List<String>>()
-                db.readableDatabase.rawQuery(sql, arrayOf(kind, from, to, selected, selected)).use { c ->
+                db.readableDatabase.rawQuery(sql, arrayOf(kind, from, to, if (spinner.selectedItemPosition == 0) "1" else "0", selected)).use { c ->
                     while (c.moveToNext()) {
                         val label = c.getString(0).replace('-', '/'); val amount = c.getLong(1)
                         values.add(label to amount)
