@@ -577,7 +577,7 @@ private fun home() {
             marginEnd = 3
         })
     }
-    action("ثبت درآمد\nجدید", 0xFF00A968.toInt()) { cash() }
+    action("ثبت درآمد\nجدید", 0xFF00A968.toInt()) { cashList("درآمد") }
     action("فاکتور فروش\nجدید", 0xFF00A968.toInt()) { invoice("فروش") }
     action("خروجی فایل", 0xFF079DDA.toInt(), ::exportMenu)
     footer.addView(actions)
@@ -1537,6 +1537,93 @@ private fun invoiceHistory() {
         };dialog.show()
     }
 
+    private fun reportRows(title: String, headers: List<String>, rows: List<List<String>>, accent: Int) {
+        body.removeAllViews()
+        sectionTabs("گزارش‌ها")
+        body.addView(txt(title, 19, true))
+        val table = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setStroke(1, 0xFFE0E5E2.toInt())
+            }
+        }
+        fun addRow(values: List<String>, header: Boolean, index: Int) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(4, 5, 4, 5)
+                setBackgroundColor(if (header) 0xFFF0F2F1.toInt() else if (index % 2 == 0) Color.WHITE else 0xFFF4F4F4.toInt())
+            }
+            val weight = 1f / headers.size.coerceAtLeast(1)
+            values.forEachIndexed { col, value ->
+                row.addView(TextView(this).apply {
+                    text = value
+                    gravity = Gravity.CENTER
+                    textSize = if (header) 12f else 13f
+                    setTextColor(if (header) 0xFF1976C8.toInt() else if (col == values.lastIndex) accent else 0xFF606864.toInt())
+                    if (header || col == values.lastIndex) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                    setPadding(2, 6, 2, 6)
+                    maxLines = 3
+                }, LinearLayout.LayoutParams(0, -2, weight))
+            }
+            table.addView(row)
+            if (!header) table.addView(View(this).apply { setBackgroundColor(0xFFE7E9E8.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+        }
+        addRow(headers, true, 0)
+        if (rows.isEmpty()) {
+            table.addView(TextView(this).apply {
+                text = "برای این گزارش اطلاعاتی ثبت نشده است"
+                gravity = Gravity.CENTER
+                textSize = 14f
+                setTextColor(0xFF78837D.toInt())
+                setPadding(12, 28, 12, 28)
+            })
+        } else rows.forEachIndexed { index, values -> addRow(values, false, index) }
+        body.addView(table, LinearLayout.LayoutParams(-1, -2))
+        btn("بازگشت به گزارش‌ها", ::reports)
+    }
+
+    private fun cashPeriodReport(kind: String, monthly: Boolean) {
+        val rows = mutableListOf<List<String>>()
+        val key = if (monthly) "substr(created,1,7)" else "substr(created,1,10)"
+        val dateLabel = if (monthly) "ماه" else "تاریخ"
+        db.readableDatabase.rawQuery(
+            "SELECT $key,COALESCE(SUM(amount),0),COUNT(*) FROM cash WHERE kind=? GROUP BY $key ORDER BY $key DESC",
+            arrayOf(kind)
+        ).use { c ->
+            while (c.moveToNext()) rows.add(listOf(c.getString(0).replace('-', '/'), formatGrouped(c.getLong(1)) + " ریال", c.getInt(2).toString()))
+        }
+        reportRows("گزارش ${if (monthly) "ماهانه" else "روزانه"} $kind ها", listOf(dateLabel, "جمع مبلغ", "تعداد"), rows,
+            if (kind == "درآمد") 0xFF15945E.toInt() else 0xFFC62828.toInt())
+    }
+
+    private fun checkReport() {
+        val rows = mutableListOf<List<String>>()
+        db.readableDatabase.rawQuery(
+            "SELECT kind,status,COUNT(*),COALESCE(SUM(amount),0) FROM checks GROUP BY kind,status ORDER BY kind,status",
+            null
+        ).use { c ->
+            while (c.moveToNext()) rows.add(listOf(c.getString(0), c.getString(1), c.getInt(2).toString(), formatGrouped(c.getLong(3)) + " ریال"))
+        }
+        reportRows("گزارش وضعیت چک‌ها", listOf("نوع", "وضعیت", "تعداد", "مبلغ"), rows, 0xFF2878B9.toInt())
+    }
+
+    private fun installmentReport() {
+        val rows = mutableListOf<List<String>>()
+        db.readableDatabase.rawQuery(
+            "SELECT title,amount,paid_amount,due,status FROM installments ORDER BY due,id",
+            null
+        ).use { c ->
+            while (c.moveToNext()) {
+                val amount = c.getLong(1)
+                val paid = c.getLong(2)
+                rows.add(listOf(c.getString(0), formatGrouped(amount - paid.coerceAtMost(amount)) + " ریال", c.getString(3), c.getString(4)))
+            }
+        }
+        reportRows("گزارش اقساط و مانده پرداخت", listOf("عنوان", "مانده", "سررسید", "وضعیت"), rows, 0xFF2878B9.toInt())
+    }
+
     private fun reports() {
         body.removeAllViews()
         sectionTabs("گزارش‌ها")
@@ -1588,6 +1675,12 @@ private fun invoiceHistory() {
         metricCard("نتیجه عملیاتی ساده (سود ناخالص + درآمد متفرقه - هزینه متفرقه)", net, true)
         body.addView(txt("فاکتورهای ثبت‌شده در نسخه‌های قبلی، بهای تمام‌شده ذخیره‌شده ندارند و در سود ناخالص تاریخی لحاظ نمی‌شوند."))
         body.addView(txt("این گزارش بر مبنای میانگین موزون متحرک محاسبه می‌شود و جایگزین دفاتر قانونی/مالیاتی نیست."))
+        btn("گزارش روزانه درآمد", { cashPeriodReport("درآمد", false) })
+        btn("گزارش روزانه هزینه", { cashPeriodReport("هزینه", false) })
+        btn("گزارش ماهانه درآمد", { cashPeriodReport("درآمد", true) })
+        btn("گزارش ماهانه هزینه", { cashPeriodReport("هزینه", true) })
+        btn("گزارش وضعیت چک‌ها", ::checkReport)
+        btn("گزارش اقساط", ::installmentReport)
         btn("مانده طرف‌حساب‌ها", ::partyBalances)
         btn("بازگشت", ::home)
     }
