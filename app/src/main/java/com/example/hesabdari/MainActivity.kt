@@ -490,6 +490,15 @@ private fun home() {
 
     sectionTabs("درآمدها")
 
+    // Keep core business workflows directly reachable from the home screen.
+    body.addView(txt("دسترسی سریع", 18, true))
+    btn("ثبت کالا و مدیریت موجودی", ::items)
+    btn("ثبت فاکتور فروش", { invoice("فروش") })
+    btn("ثبت فاکتور خرید", { invoice("خرید") })
+    btn("سوابق فاکتورها", ::invoiceHistory)
+    btn("مخاطبین و طرف‌حساب‌ها", ::contacts)
+    btn("حساب‌های بانکی", ::bankAccounts)
+
     fun cell(parent: LinearLayout, value: String, weight: Float, color: Int, bold: Boolean = false) {
         parent.addView(TextView(this).apply {
             text = value
