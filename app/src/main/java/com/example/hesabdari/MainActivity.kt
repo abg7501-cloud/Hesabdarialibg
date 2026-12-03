@@ -1813,29 +1813,61 @@ private fun invoiceHistory() {
     }
 
     private fun reports() {
-        body.removeAllViews(); body.addView(txt("گزارش مالی و سود کالا",20,true))
-        val d=db.readableDatabase
-        fun total(q:String)=d.rawQuery(q,null).use{if(it.moveToFirst())it.getLong(0) else 0L}
-        val inc=total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد'")
-        val exp=total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه'")
-        val bankBalance=total("SELECT COALESCE(SUM(balance),0) FROM bank_accounts")
-        val buy=total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='خرید'")
-        val sell=total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='فروش'")
-        val cogs=total("SELECT COALESCE(SUM(cogs_total),0) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.kind='فروش'")
-        val gross=sell-cogs
-        val net=gross+inc-exp
-        body.addView(txt("💰 درآمدهای متفرقه: $inc ریال", 16, true))
-body.addView(txt("💸 هزینه‌های متفرقه: $exp ریال", 16, true))
-body.addView(txt("🏦 موجودی مجموع حساب‌های بانکی: $bankBalance ریال", 16, true))
-body.addView(txt("🛒 مجموع خرید کالا: $buy ریال", 16, true))
-body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
-        body.addView(txt("بهای تمام‌شده کالای فروش‌رفته (میانگین موزون): $cogs ریال"))
-        body.addView(txt("سود ناخالص فروش کالا: $gross ریال",18,true))
-        body.addView(txt("نتیجه عملیاتی ساده (سود ناخالص + درآمد متفرقه - هزینه متفرقه): $net ریال",18,true))
+        body.removeAllViews()
+        body.addView(txt("گزارش مالی و سود کالا", 20, true))
+        val d = db.readableDatabase
+        fun total(q: String) = d.rawQuery(q, null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
+        val inc = total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد'")
+        val exp = total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه'")
+        val bankBalance = total("SELECT COALESCE(SUM(balance),0) FROM bank_accounts")
+        val buy = total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='خرید'")
+        val sell = total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='فروش'")
+        val cogs = total("SELECT COALESCE(SUM(cogs_total),0) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.kind='فروش'")
+        val gross = sell - cogs
+        val net = gross + inc - exp
+
+        fun metricCard(label: String, amount: Long, emphasized: Boolean = false) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(18, 14, 18, 14)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (emphasized) 0xFFEAF5EE.toInt() else 0xFFFFFFFF.toInt())
+                    cornerRadius = 18f
+                    setStroke(1, 0xFFDCE9E1.toInt())
+                }
+                elevation = 2f
+            }
+            card.addView(TextView(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(0xFF52645A.toInt())
+            })
+            card.addView(TextView(this).apply {
+                text = "$amount ریال"
+                textSize = if (emphasized) 19f else 17f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(if (emphasized) 0xFF176B43.toInt() else 0xFF26352C.toInt())
+                setPadding(0, 6, 0, 0)
+            })
+            val params = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 10 }
+            body.addView(card, params)
+        }
+
+        metricCard("درآمدهای متفرقه", inc)
+        metricCard("هزینه‌های متفرقه", exp)
+        metricCard("موجودی مجموع حساب‌های بانکی", bankBalance)
+        metricCard("مجموع خرید کالا", buy)
+        metricCard("مجموع فروش کالا", sell)
+        metricCard("بهای تمام‌شده کالای فروش‌رفته (میانگین موزون)", cogs)
+        metricCard("سود ناخالص فروش کالا", gross, true)
+        metricCard("نتیجه عملیاتی ساده (سود ناخالص + درآمد متفرقه - هزینه متفرقه)", net, true)
         body.addView(txt("فاکتورهای ثبت‌شده در نسخه‌های قبلی، بهای تمام‌شده ذخیره‌شده ندارند و در سود ناخالص تاریخی لحاظ نمی‌شوند."))
         body.addView(txt("این گزارش بر مبنای میانگین موزون متحرک محاسبه می‌شود و جایگزین دفاتر قانونی/مالیاتی نیست."))
-        btn("مانده طرف‌حساب‌ها",::partyBalances)
-        btn("بازگشت",::home)
+        btn("مانده طرف‌حساب‌ها", ::partyBalances)
+        btn("بازگشت", ::home)
     }
 
     private fun postInvoiceJournal(database: SQLiteDatabase, invoiceId: Long, kind: String, total: Long, cogsTotal: Long, party: String, paymentMethod: String = "اعتباری") {
