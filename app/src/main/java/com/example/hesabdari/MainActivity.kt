@@ -422,7 +422,7 @@ private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit
             table.addView(row)
             if (index != records.lastIndex) table.addView(View(this).apply { setBackgroundColor(0xFFE7E9E8.toInt()) }, LinearLayout.LayoutParams(-1, 1))
         }
-        body.addView(table, LinearLayout.LayoutParams(-1, 0, 1f))
+        body.addView(table, LinearLayout.LayoutParams(-1, -2))
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(12, 10, 12, 10)
@@ -1060,7 +1060,7 @@ while (c.moveToNext()) {
     }
 
 private fun invoiceHistory() {
-        body.removeAllViews(); body.addView(txt("سوابق فاکتورها",20,true))
+        body.removeAllViews(); sectionTabs("فاکتورها"); body.addView(txt("سوابق فاکتورها",20,true))
         btn("ثبت دریافت / پرداخت فاکتور", ::invoiceSettlements)
         rows("SELECT id,kind,COALESCE(party,''),total,created,payment_method,due_days,party_phone FROM invoices ORDER BY id DESC") {
     val due = if (it.isNull(6)) "" else "\nمهلت پرداخت: ${it.getInt(6)} روز"
@@ -1112,6 +1112,7 @@ private fun invoiceHistory() {
     private fun cash() { cashList("هزینه") }
     private fun bankAccounts() {
         body.removeAllViews()
+        sectionTabs("حساب‌ها")
         body.addView(txt("حساب‌های بانکی و گردش حساب", 20, true))
         body.addView(txt("اطلاعات حساب‌ها و تراکنش‌ها فقط در پایگاه داده محلی برنامه نگهداری می‌شود.", 13))
 
@@ -1271,6 +1272,7 @@ private fun invoiceHistory() {
 
     private fun bankTransactions(accountId: Long, title: String) {
         body.removeAllViews()
+        sectionTabs("حساب‌ها")
         body.addView(txt("گردش حساب $title", 20, true))
         db.readableDatabase.rawQuery(
             "SELECT kind,amount,description,party,created FROM bank_transactions WHERE account_id=? ORDER BY id DESC LIMIT 100",
@@ -1330,11 +1332,10 @@ private fun invoiceHistory() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(16, 14, 16, 14)
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFFFFFFF.toInt())
-                    cornerRadius = 18f
-                    setStroke(1, 0xFFDCE9E1.toInt())
+                    setColor(if (id % 2L == 0L) 0xFFF4F4F4.toInt() else 0xFFFFFFFF.toInt())
+                    cornerRadius = 2f
+                    setStroke(0, 0xFFE7E9E8.toInt())
                 }
-                elevation = 2f
             }
             checkCard.addView(TextView(this).apply {
                 text = "چک شماره $id | $number"
@@ -1435,11 +1436,10 @@ private fun invoiceHistory() {
                 orientation = LinearLayout.VERTICAL
                 setPadding(16, 14, 16, 14)
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0xFFFFFFFF.toInt())
-                    cornerRadius = 18f
-                    setStroke(1, 0xFFDCE9E1.toInt())
+                    setColor(if (id % 2L == 0L) 0xFFF4F4F4.toInt() else 0xFFFFFFFF.toInt())
+                    cornerRadius = 2f
+                    setStroke(0, 0xFFE7E9E8.toInt())
                 }
-                elevation = 2f
             }
             installmentCard.addView(TextView(this).apply {
                 text = "قسط شماره $id | $title"
@@ -1552,34 +1552,30 @@ private fun invoiceHistory() {
         val gross = sell - cogs
         val net = gross + inc - exp
 
+        var metricIndex = 0
         fun metricCard(label: String, amount: Long, emphasized: Boolean = false) {
-            val card = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(18, 14, 18, 14)
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(if (emphasized) 0xFFEAF5EE.toInt() else 0xFFFFFFFF.toInt())
-                    cornerRadius = 18f
-                    setStroke(1, 0xFFDCE9E1.toInt())
-                }
-                elevation = 2f
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(12, 12, 12, 12)
+                setBackgroundColor(if (metricIndex++ % 2 == 0) Color.WHITE else 0xFFF4F4F4.toInt())
             }
-            card.addView(TextView(this).apply {
+            row.addView(TextView(this).apply {
                 text = label
                 textSize = 14f
-                setTextColor(0xFF52645A.toInt())
-            })
-            card.addView(TextView(this).apply {
-                text = "$amount ریال"
-                textSize = if (emphasized) 19f else 17f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(if (emphasized) 0xFF176B43.toInt() else 0xFF26352C.toInt())
-                setPadding(0, 6, 0, 0)
-            })
-            val params = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 10 }
-            body.addView(card, params)
+                gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+                setTextColor(0xFF2878B9.toInt())
+            }, LinearLayout.LayoutParams(0, -2, 1.4f))
+            row.addView(TextView(this).apply {
+                text = "${formatGrouped(amount)} ریال"
+                textSize = if (emphasized) 17f else 15f
+                gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+                setTypeface(Typeface.DEFAULT, if (emphasized) Typeface.BOLD else Typeface.NORMAL)
+                setTextColor(if (emphasized) 0xFF15945E.toInt() else 0xFF606864.toInt())
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            body.addView(row, LinearLayout.LayoutParams(-1, -2))
+            body.addView(View(this).apply { setBackgroundColor(0xFFE7E9E8.toInt()) }, LinearLayout.LayoutParams(-1, 1))
         }
 
         metricCard("درآمدهای متفرقه", inc)
