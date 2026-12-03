@@ -1645,11 +1645,19 @@ private fun invoiceHistory() {
         val spinner = Spinner(this).apply {
             adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, categories)
         }
-        val categoryRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_LTR; gravity = Gravity.CENTER_VERTICAL }
-        val all = reportActionButton("همه", 0xFF08B879.toInt(), 0xFF009653.toInt()) { spinner.setSelection(0) }
-        all.layoutParams = LinearLayout.LayoutParams(0, 58, 0.7f).apply { setMargins(2, 0, 7, 0) }
+        val categoryRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val all = reportActionButton("همه", 0xFF08B879.toInt(), 0xFF009653.toInt()) { spinner.setSelection(0) }.apply {
+            textSize = 16f
+            minHeight = 0
+            setPadding(8, 4, 8, 4)
+        }
+        all.layoutParams = LinearLayout.LayoutParams(0, 68, 1.05f).apply { setMargins(2, 0, 7, 0) }
         categoryRow.addView(all)
-        categoryRow.addView(spinner, LinearLayout.LayoutParams(0, 64, 2.3f))
+        categoryRow.addView(spinner, LinearLayout.LayoutParams(0, 68, 2.15f))
         addFilterRow("دسته بندی", categoryRow)
         card.addView(View(this), LinearLayout.LayoutParams(-1, 10))
         fun dateButton(cal: java.util.Calendar): TextView = TextView(this).apply {
