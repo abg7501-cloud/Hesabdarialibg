@@ -464,134 +464,153 @@ private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit
     }
     
 private fun home() {
-    // UI-only dashboard refresh. Accounting operations and database queries remain unchanged.
-    voiceEngine.cancelActiveWorkflow()
+    // Dashboard presentation refresh; existing navigation and accounting data remain intact.
     body.removeAllViews()
     val d = db.readableDatabase
+    fun sum(q: String): Long = d.rawQuery(q, null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
 
-    fun sum(q: String): Long = d.rawQuery(q, null).use {
-        if (it.moveToFirst()) it.getLong(0) else 0L
+    val tabs = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
     }
-
-    fun rounded(view: android.view.View, color: Int, stroke: Int = 0xFFE2EBE5.toInt()) {
-        view.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(color)
-            cornerRadius = 22f
-            setStroke(1, stroke)
+    fun tab(label: String, action: () -> Unit, selected: Boolean = false) {
+        val b = TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            textSize = 12f
+            setTypeface(Typeface.DEFAULT, if (selected) Typeface.BOLD else Typeface.NORMAL)
+            setTextColor(if (selected) Color.WHITE else 0xFF59645E.toInt())
+            setPadding(5, 14, 5, 14)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (selected) 0xFF1674C5.toInt() else 0xFFF4F5F4.toInt())
+                setStroke(1, 0xFFE0E5E2.toInt())
+            }
+            setOnClickListener { action() }
         }
+        tabs.addView(b, LinearLayout.LayoutParams(0, -2, 1f))
     }
+    tab("گزارش‌ها", ::reports)
+    tab("اقساط", ::installments)
+    tab("چک‌ها", ::checks)
+    tab("درآمدها", { home() }, true)
+    tab("هزینه‌ها", ::cash)
+    body.addView(tabs, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
 
-    fun heading(title: String, subtitle: String = "") {
-        body.addView(TextView(this).apply {
-            text = title
-            textSize = 18f
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(0xFF174D3C.toInt())
-            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-            setPadding(4, 18, 4, 5)
-        })
-        if (subtitle.isNotBlank()) body.addView(TextView(this).apply {
-            text = subtitle
-            textSize = 12f
-            setTextColor(0xFF718078.toInt())
-            gravity = Gravity.RIGHT
-            setPadding(4, 0, 4, 10)
-        })
-    }
-
-    fun metric(title: String, value: String, accent: Int) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(15, 14, 15, 14)
-        rounded(this, 0xFFFFFFFF.toInt())
-        elevation = 2f
-        addView(TextView(this@MainActivity).apply {
-            text = title
-            textSize = 12f
-            setTextColor(0xFF718078.toInt())
-            gravity = Gravity.RIGHT
-        })
-        addView(TextView(this@MainActivity).apply {
+    fun cell(parent: LinearLayout, value: String, weight: Float, color: Int, bold: Boolean = false) {
+        parent.addView(TextView(this).apply {
             text = value
-            textSize = 19f
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(accent)
-            gravity = Gravity.RIGHT
-            setPadding(0, 7, 0, 0)
-        })
+            textSize = 12f
+            gravity = Gravity.CENTER
+            setTextColor(color)
+            if (bold) setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            maxLines = 2
+            setPadding(2, 7, 2, 7)
+        }, LinearLayout.LayoutParams(0, -2, weight))
     }
-
-    fun metricRow(leftTitle: String, leftValue: String, rightTitle: String, rightValue: String) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutDirection = View.LAYOUT_DIRECTION_LTR
-        }
-        row.addView(metric(leftTitle, leftValue, 0xFF176B50.toInt()),
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 6 })
-        row.addView(metric(rightTitle, rightValue, 0xFF287A91.toInt()),
-            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 6 })
-        body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
-    }
-
-    val activeItems = sum("SELECT COUNT(*) FROM items WHERE active=1")
-    val contacts = sum("SELECT COUNT(*) FROM contacts")
-    val invoices = sum("SELECT COUNT(*) FROM invoices")
-    val bankCount = sum("SELECT COUNT(*) FROM bank_accounts")
-    val bankTotal = sum("SELECT COALESCE(SUM(balance),0) FROM bank_accounts")
-    val stockTotal = sum("SELECT CAST(COALESCE(SUM(stock),0) AS INTEGER) FROM items")
-
-    val welcome = LinearLayout(this).apply {
+    val table = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(20, 20, 20, 20)
-        rounded(this, 0xFF174D3C.toInt(), 0xFF174D3C.toInt())
-        addView(TextView(this@MainActivity).apply {
-            text = "داشبورد حسابداری"
-            textSize = 22f
-            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFFFFFFFF.toInt())
+            cornerRadius = 12f
+            setStroke(1, 0xFFE0E5E2.toInt())
+        }
+    }
+    val header = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+        setPadding(4, 4, 4, 4)
+        setBackgroundColor(0xFFF4F5F4.toInt())
+    }
+    cell(header, "تاریخ", 1.05f, 0xFF1976C8.toInt(), true)
+    cell(header, "حساب", 0.9f, 0xFF1976C8.toInt(), true)
+    cell(header, "دسته‌بندی", 1.25f, 0xFF1976C8.toInt(), true)
+    cell(header, "مبلغ (ریال)", 1.2f, 0xFF1976C8.toInt(), true)
+    table.addView(header)
+
+    val records = mutableListOf<Array<String>>()
+    d.rawQuery(
+        "SELECT COALESCE(created,''),COALESCE(party,''),COALESCE(title,''),amount FROM cash WHERE kind='درآمد' ORDER BY id DESC LIMIT 10",
+        null
+    ).use { c ->
+        while (c.moveToNext()) {
+            val date = c.getString(0).take(10).replace('-', '/')
+            records.add(arrayOf(date, c.getString(1).ifBlank { "—" }, c.getString(2), formatGrouped(c.getLong(3))))
+        }
+    }
+    if (records.isEmpty()) {
+        table.addView(TextView(this).apply {
+            text = "هنوز درآمدی ثبت نشده است"
+            textSize = 14f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF78837D.toInt())
+            setPadding(12, 30, 12, 30)
+        })
+    } else {
+        records.forEachIndexed { index, values ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+                setPadding(4, 3, 4, 3)
+                setBackgroundColor(if (index % 2 == 0) 0xFFFFFFFF.toInt() else 0xFFF5F5F5.toInt())
+            }
+            cell(row, values[0], 1.05f, 0xFF5F6662.toInt())
+            cell(row, values[1], 0.9f, 0xFF5F6662.toInt())
+            cell(row, values[2], 1.25f, 0xFF5F6662.toInt())
+            cell(row, values[3], 1.2f, 0xFF15945E.toInt(), true)
+            table.addView(row)
+            if (index != records.lastIndex) table.addView(View(this).apply { setBackgroundColor(0xFFE7E9E8.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+        }
+    }
+    body.addView(table, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+
+    val todayIncome = sum("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد' AND date(created)=date('now','localtime')")
+    val footer = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(12, 12, 12, 12)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFF26323C.toInt())
+            cornerRadius = 14f
+        }
+    }
+    footer.addView(TextView(this).apply {
+        text = "درآمدهای امروز: ${formatGrouped(todayIncome)} ریال"
+        textSize = 17f
+        gravity = Gravity.RIGHT
+        setTextColor(Color.WHITE)
+        setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+        setPadding(4, 2, 4, 10)
+    })
+    val actions = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        layoutDirection = View.LAYOUT_DIRECTION_RTL
+    }
+    fun action(label: String, color: Int, callback: () -> Unit) {
+        val b = Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 12f
             setTextColor(Color.WHITE)
-            gravity = Gravity.RIGHT
-        })
-        addView(TextView(this@MainActivity).apply {
-            text = "نمای کلی امور مالی و دسترسی سریع به بخش‌ها"
-            textSize = 13f
-            setTextColor(0xFFE0EEE7.toInt())
-            gravity = Gravity.RIGHT
-            setPadding(0, 7, 0, 0)
+            setPadding(3, 5, 3, 5)
+            minHeight = 58
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(color)
+                cornerRadius = 10f
+            }
+            setOnClickListener { callback() }
+        }
+        actions.addView(b, LinearLayout.LayoutParams(0, -2, 1f).apply {
+            marginStart = 3
+            marginEnd = 3
         })
     }
-    body.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
-
-    heading("خلاصهٔ وضعیت", "اطلاعات ثبت‌شده در برنامه")
-    metricRow("کالاهای فعال", activeItems.toString(), "مخاطبین", contacts.toString())
-    metricRow("فاکتورها", invoices.toString(), "حساب‌های بانکی", bankCount.toString())
-    metricRow("موجودی بانک‌ها", formatGrouped(bankTotal) + " ریال",
-        "موجودی کل انبار", formatGrouped(stockTotal))
-
-    heading("عملیات روزانه", "ثبت و مدیریت خرید، فروش و دریافت‌وپرداخت")
-    btn("🛒 فاکتور فروش") { invoice("فروش") }
-    btn("🧾 فاکتور خرید") { invoice("خرید") }
-    btn("💰 درآمد و هزینه", ::cash)
-    btn("📚 سوابق فاکتورها و ابطال امن", ::invoiceHistory)
-
-    heading("مدیریت اطلاعات", "کالاها، اشخاص و تعهدات")
-    btn("📦 مدیریت کالا و انبار", ::items)
-    btn("👥 مخاطبین و طرف‌حساب‌ها", ::contacts)
-    btn("🧾 چک‌ها", ::checks)
-    btn("📅 اقساط", ::installments)
-
-    heading("بانک و حسابداری", "حساب‌ها، اسناد و گزارش‌های مالی")
-    btn("🏦 حساب‌های بانکی", ::bankAccounts)
-    btn("📖 دفتر حسابداری") {
-        startActivity(Intent(this, LedgerActivity::class.java))
-    }
-    btn("📊 گزارش‌های مالی", ::reports)
-    btn("📄 خروجی PDF و Excel", ::exportMenu)
-
-    heading("تنظیمات و نگهداری")
-    btn("🔐 امنیت و رمز ورود", ::securitySettings)
-    btn("💾 پشتیبان‌گیری و بازیابی", ::backupInfo)
+    action("ثبت درآمد\nجدید", 0xFF00A968.toInt()) { cash() }
+    action("فاکتور فروش\nجدید", 0xFF00A968.toInt()) { invoice("فروش") }
+    action("خروجی فایل", 0xFF079DDA.toInt(), ::exportMenu)
+    footer.addView(actions)
+    body.addView(footer, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
 }
 
-    private fun voiceDraftPanel(title: String, values: List<Pair<String, String>>, current: String, cancel: () -> Unit) {
+private fun voiceDraftPanel(title: String, values: List<Pair<String, String>>, current: String, cancel: () -> Unit) {
         val panel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(16, 14, 16, 14)
