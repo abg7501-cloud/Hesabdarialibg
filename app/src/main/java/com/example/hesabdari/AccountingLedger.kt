@@ -44,11 +44,6 @@ class LedgerActivity : Activity() {
         db = Db(this).writableDatabase
         createTables()
         showHome()
-        when (intent.getStringExtra("voice_action")) {
-            "trial_balance" -> showTrialBalance()
-            "accounts" -> showAccounts()
-            "entries" -> showEntries()
-        }
     }
 
     private fun createTables() {
