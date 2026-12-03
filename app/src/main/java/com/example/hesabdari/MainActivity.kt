@@ -1744,15 +1744,6 @@ private fun invoiceHistory() {
         summaryLine("مجموع هزینه ها", todayExpense, 0xFFD32F2F.toInt())
         body.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
 
-        val actionsCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(5, 5, 5, 5)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(Color.WHITE)
-                setStroke(1, 0xFFD8D8D8.toInt())
-            }
-        }
-        body.addView(actionsCard, LinearLayout.LayoutParams(-1, -2))
         reportActionRow("گزارش روزانه", listOf(
             Triple("هزینه", false, { cashPeriodReport("هزینه", false) }),
             Triple("درآمد", true, { cashPeriodReport("درآمد", false) })
