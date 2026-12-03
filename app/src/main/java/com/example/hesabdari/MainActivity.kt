@@ -1617,21 +1617,21 @@ private fun invoiceHistory() {
 
     private fun bankBalanceReport() {
         val rows = mutableListOf<List<String>>()
-        db.readableDatabase.rawQuery("SELECT title,bank,balance FROM bank_accounts ORDER BY title", null).use { c ->
+        db.readableDatabase.rawQuery("SELECT title,bank_name,balance FROM bank_accounts ORDER BY title", null).use { c ->
             while (c.moveToNext()) rows.add(listOf(c.getString(0), c.getString(1), formatGrouped(c.getLong(2)) + " ریال"))
         }
         reportRows("گزارش موجودی حساب‌های بانکی", listOf("عنوان حساب", "بانک", "موجودی"), rows, 0xFF15945E.toInt())
     }
 
-    private fun checkReport() {
+    private fun checkReport(filter: String? = null) {
         val rows = mutableListOf<List<String>>()
         db.readableDatabase.rawQuery(
-            "SELECT kind,status,COUNT(*),COALESCE(SUM(amount),0) FROM checks GROUP BY kind,status ORDER BY kind,status",
-            null
+            "SELECT kind,status,COUNT(*),COALESCE(SUM(amount),0) FROM checks WHERE (? IS NULL OR (? = 'دریافتی' AND kind IN ('دریافتی','دریافت')) OR (? = 'پرداختی' AND kind IN ('پرداختی','پرداخت'))) GROUP BY kind,status ORDER BY kind,status",
+            arrayOf(filter, filter, filter)
         ).use { c ->
             while (c.moveToNext()) rows.add(listOf(c.getString(0), c.getString(1), c.getInt(2).toString(), formatGrouped(c.getLong(3)) + " ریال"))
         }
-        reportRows("گزارش وضعیت چک‌ها", listOf("نوع", "وضعیت", "تعداد", "مبلغ"), rows, 0xFF2878B9.toInt())
+        reportRows(if (filter == null) "گزارش وضعیت چک‌ها" else "گزارش چک‌های $filter", listOf("نوع", "وضعیت", "تعداد", "مبلغ"), rows, 0xFF2878B9.toInt())
     }
 
     private fun installmentReport() {
@@ -1649,67 +1649,136 @@ private fun invoiceHistory() {
         reportRows("گزارش اقساط و مانده پرداخت", listOf("عنوان", "مانده", "سررسید", "وضعیت"), rows, 0xFF2878B9.toInt())
     }
 
+
+    private fun reportActionButton(label: String, colorTop: Int, colorBottom: Int, action: () -> Unit): Button {
+        return Button(this).apply {
+            text = label
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(4, 3, 4, 3)
+            minHeight = 48
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(colorTop, colorBottom)
+            ).apply { cornerRadius = 9f }
+            setOnClickListener { action() }
+            layoutParams = LinearLayout.LayoutParams(0, -2, 1f).apply { setMargins(4, 3, 4, 3) }
+        }
+    }
+
+    private fun reportActionRow(title: String, actions: List<Triple<String, Boolean, () -> Unit>>) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(5, 5, 5, 5)
+            setBackgroundColor(Color.WHITE)
+        }
+        row.addView(TextView(this).apply {
+            text = title
+            textSize = 14f
+            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            setTextColor(0xFF777777.toInt())
+            setPadding(5, 5, 5, 5)
+            maxLines = 2
+        }, LinearLayout.LayoutParams(0, -2, 1.8f))
+        actions.forEach { (label, isGreen, callback) ->
+            val top = if (isGreen) 0xFF08B879.toInt() else 0xFFFF8A00.toInt()
+            val bottom = if (isGreen) 0xFF009653.toInt() else 0xFFFF2600.toInt()
+            row.addView(reportActionButton(label, top, bottom, callback))
+        }
+        body.addView(row, LinearLayout.LayoutParams(-1, -2))
+        body.addView(View(this).apply { setBackgroundColor(0xFFE7E7E7.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+    }
+
     private fun reports() {
         body.removeAllViews()
         sectionTabs("گزارش‌ها")
-        body.addView(txt("گزارش مالی و سود کالا", 20, true))
         val d = db.readableDatabase
         fun total(q: String) = d.rawQuery(q, null).use { if (it.moveToFirst()) it.getLong(0) else 0L }
-        val inc = total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد'")
-        val exp = total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه'")
-        val bankBalance = total("SELECT COALESCE(SUM(balance),0) FROM bank_accounts")
-        val buy = total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='خرید'")
-        val sell = total("SELECT COALESCE(SUM(total),0) FROM invoices WHERE kind='فروش'")
-        val cogs = total("SELECT COALESCE(SUM(cogs_total),0) FROM invoice_lines l JOIN invoices i ON i.id=l.invoice_id WHERE i.kind='فروش'")
-        val gross = sell - cogs
-        val net = gross + inc - exp
+        val stockValue = total("SELECT COALESCE(SUM(stock * avg_cost),0) FROM items WHERE active=1")
+        val todayIncome = total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='درآمد' AND date(created)=date('now','localtime')")
+        val todayExpense = total("SELECT COALESCE(SUM(amount),0) FROM cash WHERE kind='هزینه' AND date(created)=date('now','localtime')")
 
-        var metricIndex = 0
-        fun metricCard(label: String, amount: Long, emphasized: Boolean = false) {
-            val row = LinearLayout(this).apply {
+        val summary = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+            setPadding(10, 7, 10, 7)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setStroke(1, 0xFFD8D8D8.toInt())
+            }
+        }
+        summary.addView(TextView(this).apply {
+            text = "این اطلاعات مربوط به امروز می باشد"
+            textSize = 16f
+            gravity = Gravity.CENTER
+            setTextColor(0xFF777777.toInt())
+            setPadding(4, 6, 4, 14)
+        })
+        fun summaryLine(label: String, value: Long, color: Int) {
+            val line = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 layoutDirection = View.LAYOUT_DIRECTION_RTL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(12, 12, 12, 12)
-                setBackgroundColor(if (metricIndex++ % 2 == 0) Color.WHITE else 0xFFF4F4F4.toInt())
+                setPadding(4, 8, 4, 8)
             }
-            row.addView(TextView(this).apply {
+            line.addView(TextView(this).apply {
                 text = label
-                textSize = 14f
+                textSize = 16f
                 gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
-                setTextColor(0xFF2878B9.toInt())
-            }, LinearLayout.LayoutParams(0, -2, 1.4f))
-            row.addView(TextView(this).apply {
-                text = "${formatGrouped(amount)} ریال"
-                textSize = if (emphasized) 17f else 15f
-                gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
-                setTypeface(Typeface.DEFAULT, if (emphasized) Typeface.BOLD else Typeface.NORMAL)
-                setTextColor(if (emphasized) 0xFF15945E.toInt() else 0xFF606864.toInt())
+                setTextColor(color)
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            body.addView(row, LinearLayout.LayoutParams(-1, -2))
-            body.addView(View(this).apply { setBackgroundColor(0xFFE7E9E8.toInt()) }, LinearLayout.LayoutParams(-1, 1))
+            line.addView(TextView(this).apply {
+                text = "${formatGrouped(value)} ریال"
+                textSize = 15f
+                gravity = Gravity.LEFT or Gravity.CENTER_VERTICAL
+                setTextColor(0xFF666666.toInt())
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            summary.addView(line)
         }
+        summaryLine("موجودی کل", stockValue, 0xFF1684C8.toInt())
+        summaryLine("مجموع درآمد ها", todayIncome, 0xFF15945E.toInt())
+        summaryLine("مجموع هزینه ها", todayExpense, 0xFFD32F2F.toInt())
+        body.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
 
-        metricCard("درآمدهای متفرقه", inc)
-        metricCard("هزینه‌های متفرقه", exp)
-        metricCard("موجودی مجموع حساب‌های بانکی", bankBalance)
-        metricCard("مجموع خرید کالا", buy)
-        metricCard("مجموع فروش کالا", sell)
-        metricCard("بهای تمام‌شده کالای فروش‌رفته (میانگین موزون)", cogs)
-        metricCard("سود ناخالص فروش کالا", gross, true)
-        metricCard("نتیجه عملیاتی ساده (سود ناخالص + درآمد متفرقه - هزینه متفرقه)", net, true)
-        body.addView(txt("فاکتورهای ثبت‌شده در نسخه‌های قبلی، بهای تمام‌شده ذخیره‌شده ندارند و در سود ناخالص تاریخی لحاظ نمی‌شوند."))
-        body.addView(txt("این گزارش بر مبنای میانگین موزون متحرک محاسبه می‌شود و جایگزین دفاتر قانونی/مالیاتی نیست."))
-        btn("گزارش روزانه درآمد", { cashPeriodReport("درآمد", false) })
-        btn("گزارش روزانه هزینه", { cashPeriodReport("هزینه", false) })
-        btn("گزارش ماهانه درآمد", { cashPeriodReport("درآمد", true) })
-        btn("گزارش ماهانه هزینه", { cashPeriodReport("هزینه", true) })
-        btn("مقایسه ماهانه درآمد و هزینه", ::monthlyComparisonReport)
-        btn("گزارش موجودی حساب‌های بانکی", ::bankBalanceReport)
-        btn("گزارش وضعیت چک‌ها", ::checkReport)
-        btn("گزارش اقساط", ::installmentReport)
-        btn("مانده طرف‌حساب‌ها", ::partyBalances)
-        btn("بازگشت", ::home)
+        val actionsCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(5, 5, 5, 5)
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(Color.WHITE)
+                setStroke(1, 0xFFD8D8D8.toInt())
+            }
+        }
+        body.addView(actionsCard, LinearLayout.LayoutParams(-1, -2))
+        reportActionRow("گزارش روزانه", listOf(
+            Triple("هزینه", false, { cashPeriodReport("هزینه", false) }),
+            Triple("درآمد", true, { cashPeriodReport("درآمد", false) })
+        ))
+        reportActionRow("گزارش ماهیانه", listOf(
+            Triple("هزینه", false, { cashPeriodReport("هزینه", true) }),
+            Triple("درآمد", true, { cashPeriodReport("درآمد", true) })
+        ))
+        reportActionRow("گزارش نموداری ماهیانه", listOf(
+            Triple("هزینه", false, { cashPeriodReport("هزینه", true) }),
+            Triple("درآمد", true, { cashPeriodReport("درآمد", true) })
+        ))
+        reportActionRow("گزارش مقایسه ای ماهیانه", listOf(
+            Triple("هزینه", false, { monthlyComparisonReport() }),
+            Triple("درآمد", true, { monthlyComparisonReport() })
+        ))
+        reportActionRow("گزارش چک ها", listOf(
+            Triple("پرداختی", false, { checkReport("پرداختی") }),
+            Triple("دریافتی", true, { checkReport("دریافتی") })
+        ))
+        reportActionRow("گزارش موجودی حساب", listOf(
+            Triple("گزارش موجودی حساب", true, { bankBalanceReport() })
+        ))
+        reportActionRow("گزارش اقساط", listOf(
+            Triple("گزارش اقساط", true, { installmentReport() })
+        ))
     }
 
     private fun postInvoiceJournal(database: SQLiteDatabase, invoiceId: Long, kind: String, total: Long, cogsTotal: Long, party: String, paymentMethod: String = "اعتباری") {
