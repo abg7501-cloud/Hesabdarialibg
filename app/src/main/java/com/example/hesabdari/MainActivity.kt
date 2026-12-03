@@ -33,11 +33,11 @@ import android.util.Base64
 import android.view.*
 import android.widget.*
 
-class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 9) {
+class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 10) {
     override fun onCreate(d: SQLiteDatabase) {
         d.execSQL("CREATE TABLE contacts(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,phone TEXT,address TEXT,kind TEXT)")
         d.execSQL("CREATE TABLE items(id INTEGER PRIMARY KEY AUTOINCREMENT,name TEXT NOT NULL,code TEXT,buy INTEGER DEFAULT 0,sell INTEGER DEFAULT 0,stock REAL DEFAULT 0,unit TEXT DEFAULT 'عدد',active INTEGER NOT NULL DEFAULT 1)")
-        d.execSQL("CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP,payment_method TEXT NOT NULL DEFAULT 'نامشخص',due_days INTEGER,party_phone TEXT)")
+        d.execSQL("CREATE TABLE invoices(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,total INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP,payment_method TEXT NOT NULL DEFAULT 'نامشخص',due_days INTEGER,party_phone TEXT,description TEXT NOT NULL DEFAULT '')")
         d.execSQL("CREATE TABLE invoice_lines(id INTEGER PRIMARY KEY AUTOINCREMENT,invoice_id INTEGER,item_id INTEGER,item_name TEXT,qty REAL,price INTEGER,line_total INTEGER)")
         d.execSQL("CREATE TABLE cash(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,title TEXT,party TEXT,amount INTEGER,created TEXT DEFAULT CURRENT_TIMESTAMP)")
         d.execSQL("CREATE TABLE checks(id INTEGER PRIMARY KEY AUTOINCREMENT,kind TEXT,party TEXT,number TEXT,amount INTEGER,due TEXT,status TEXT DEFAULT 'در انتظار',bank_account_id INTEGER)")
@@ -93,6 +93,7 @@ class Db(c: Activity) : SQLiteOpenHelper(c, "hesabdari.db", null, 9) {
         }
         if (old < 8) ensureAccountingTables(d)
         if (old < 9) d.execSQL("ALTER TABLE checks ADD COLUMN bank_account_id INTEGER")
+        if (old < 10) d.execSQL("ALTER TABLE invoices ADD COLUMN description TEXT NOT NULL DEFAULT ''")
         if (old < 3) {
             d.execSQL("ALTER TABLE items ADD COLUMN avg_cost REAL NOT NULL DEFAULT 0")
             d.execSQL("UPDATE items SET avg_cost=buy WHERE avg_cost=0")
