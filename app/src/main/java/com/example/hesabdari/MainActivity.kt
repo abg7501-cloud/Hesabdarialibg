@@ -494,85 +494,132 @@ private fun ask(title: String, hints: List<String>, done: (List<String>) -> Unit
     }
     
 private fun home() {
-    // Leaving a data-entry section from the UI must not leave a stale voice draft active.
+    // UI-only dashboard refresh. Accounting operations and database queries remain unchanged.
     voiceEngine.cancelActiveWorkflow()
     body.removeAllViews()
-
     val d = db.readableDatabase
 
-    fun sum(q: String): Long =
-        d.rawQuery(q, null).use {
-            if (it.moveToFirst()) it.getLong(0) else 0L
-        }
-
-    fun card(title: String, value: String) {
-        val box = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(16, 12, 16, 12)
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xFFFFFFFF.toInt())
-                cornerRadius = 18f
-                setStroke(1, 0xFFE0E9E3.toInt())
-            }
-        }
-
-        box.addView(TextView(this).apply {
-            text = title
-            textSize = 13f
-            setTextColor(0xFF63766C.toInt())
-        })
-
-        box.addView(TextView(this).apply {
-            text = value
-            textSize = 21f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(0xFF174D3C.toInt())
-            setPadding(0, 5, 0, 0)
-        })
-
-        body.addView(
-            box,
-            LinearLayout.LayoutParams(-1, -2).apply {
-                bottomMargin = 9
-            }
-        )
+    fun sum(q: String): Long = d.rawQuery(q, null).use {
+        if (it.moveToFirst()) it.getLong(0) else 0L
     }
 
-    body.addView(txt("داشبورد مدیریت مالی", 21, true))
-    body.addView(txt("خلاصه وضعیت کسب‌وکار شما", 13, false))
+    fun rounded(view: android.view.View, color: Int, stroke: Int = 0xFFE2EBE5.toInt()) {
+        view.background = android.graphics.drawable.GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = 22f
+            setStroke(1, stroke)
+        }
+    }
 
-    card("تعداد کالاهای فعال", sum("SELECT COUNT(*) FROM items WHERE active=1").toString())
-    card("تعداد کالاهای غیرفعال", sum("SELECT COUNT(*) FROM items WHERE active=0").toString())
-    card("تعداد مخاطبین", sum("SELECT COUNT(*) FROM contacts").toString())
-    card("تعداد فاکتورها", sum("SELECT COUNT(*) FROM invoices").toString())
-    card("تعداد حساب‌های بانکی", sum("SELECT COUNT(*) FROM bank_accounts").toString())
-    card("موجودی مجموع بانک‌ها", sum("SELECT COALESCE(SUM(balance),0) FROM bank_accounts").toString() + " ریال")
-    card(
-        "موجودی کل انبار",
-        sum("SELECT CAST(COALESCE(SUM(stock),0) AS INTEGER) FROM items").toString()
-    )
+    fun heading(title: String, subtitle: String = "") {
+        body.addView(TextView(this).apply {
+            text = title
+            textSize = 18f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(0xFF174D3C.toInt())
+            gravity = Gravity.RIGHT or Gravity.CENTER_VERTICAL
+            setPadding(4, 18, 4, 5)
+        })
+        if (subtitle.isNotBlank()) body.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            gravity = Gravity.RIGHT
+            setPadding(4, 0, 4, 10)
+        })
+    }
 
-    body.addView(txt("امکانات حسابداری", 19, true))
-    btn("🎤 دستیار صوتی - صحبت کنید", { startVoiceInput() })
+    fun metric(title: String, value: String, accent: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(15, 14, 15, 14)
+        rounded(this, 0xFFFFFFFF.toInt())
+        elevation = 2f
+        addView(TextView(this@MainActivity).apply {
+            text = title
+            textSize = 12f
+            setTextColor(0xFF718078.toInt())
+            gravity = Gravity.RIGHT
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = value
+            textSize = 19f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(accent)
+            gravity = Gravity.RIGHT
+            setPadding(0, 7, 0, 0)
+        })
+    }
 
+    fun metricRow(leftTitle: String, leftValue: String, rightTitle: String, rightValue: String) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutDirection = View.LAYOUT_DIRECTION_LTR
+        }
+        row.addView(metric(leftTitle, leftValue, 0xFF176B50.toInt()),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 6 })
+        row.addView(metric(rightTitle, rightValue, 0xFF287A91.toInt()),
+            LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 6 })
+        body.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+    }
+
+    val activeItems = sum("SELECT COUNT(*) FROM items WHERE active=1")
+    val contacts = sum("SELECT COUNT(*) FROM contacts")
+    val invoices = sum("SELECT COUNT(*) FROM invoices")
+    val bankCount = sum("SELECT COUNT(*) FROM bank_accounts")
+    val bankTotal = sum("SELECT COALESCE(SUM(balance),0) FROM bank_accounts")
+    val stockTotal = sum("SELECT CAST(COALESCE(SUM(stock),0) AS INTEGER) FROM items")
+
+    val welcome = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(20, 20, 20, 20)
+        rounded(this, 0xFF174D3C.toInt(), 0xFF174D3C.toInt())
+        addView(TextView(this@MainActivity).apply {
+            text = "داشبورد حسابداری"
+            textSize = 22f
+            setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.RIGHT
+        })
+        addView(TextView(this@MainActivity).apply {
+            text = "نمای کلی امور مالی و دسترسی سریع به بخش‌ها"
+            textSize = 13f
+            setTextColor(0xFFE0EEE7.toInt())
+            gravity = Gravity.RIGHT
+            setPadding(0, 7, 0, 0)
+        })
+    }
+    body.addView(welcome, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+
+    heading("خلاصهٔ وضعیت", "اطلاعات ثبت‌شده در برنامه")
+    metricRow("کالاهای فعال", activeItems.toString(), "مخاطبین", contacts.toString())
+    metricRow("فاکتورها", invoices.toString(), "حساب‌های بانکی", bankCount.toString())
+    metricRow("موجودی بانک‌ها", formatGrouped(bankTotal) + " ریال",
+        "موجودی کل انبار", formatGrouped(stockTotal))
+
+    heading("عملیات روزانه", "ثبت و مدیریت خرید، فروش و دریافت‌وپرداخت")
+    btn("🛒 فاکتور فروش") { invoice("فروش") }
+    btn("🧾 فاکتور خرید") { invoice("خرید") }
+    btn("💰 درآمد و هزینه", ::cash)
+    btn("📚 سوابق فاکتورها و ابطال امن", ::invoiceHistory)
+
+    heading("مدیریت اطلاعات", "کالاها، اشخاص و تعهدات")
     btn("📦 مدیریت کالا و انبار", ::items)
     btn("👥 مخاطبین و طرف‌حساب‌ها", ::contacts)
-    btn("🧾 فاکتور خرید") { invoice("خرید") }
-    btn("🛒 فاکتور فروش") { invoice("فروش") }
-    btn("💰 درآمد و هزینه", ::cash)
-    btn("🏦 حساب‌های بانکی", ::bankAccounts)
     btn("🧾 چک‌ها", ::checks)
     btn("📅 اقساط", ::installments)
-    btn("📚 سوابق فاکتورها و ابطال امن", ::invoiceHistory)
-    btn("📊 گزارش‌های مالی", ::reports)
+
+    heading("بانک و حسابداری", "حساب‌ها، اسناد و گزارش‌های مالی")
+    btn("🏦 حساب‌های بانکی", ::bankAccounts)
     btn("📖 دفتر حسابداری") {
         startActivity(Intent(this, LedgerActivity::class.java))
     }
+    btn("📊 گزارش‌های مالی", ::reports)
     btn("📄 خروجی PDF و Excel", ::exportMenu)
+
+    heading("تنظیمات و نگهداری")
     btn("🔐 امنیت و رمز ورود", ::securitySettings)
     btn("💾 پشتیبان‌گیری و بازیابی", ::backupInfo)
 }
-
 
     private fun voiceDraftPanel(title: String, values: List<Pair<String, String>>, current: String, cancel: () -> Unit) {
         val panel = LinearLayout(this).apply {
