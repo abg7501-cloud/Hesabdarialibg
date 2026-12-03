@@ -1826,7 +1826,40 @@ body.addView(txt("🧾 مجموع فروش کالا: $sell ریال", 16, true))
         ).use { c -> while (c.moveToNext()) rows.add(Triple(c.getLong(0), c.getString(1), c.getLong(2))) }
         if (rows.isEmpty()) body.addView(txt("فاکتور تسویه‌نشده‌ای وجود ندارد."))
         for ((invoiceId, label, remaining) in rows) {
-            body.addView(txt("فاکتور #$invoiceId | $label\nمانده قابل تسویه: ${formatGrouped(remaining)} ریال", 15, true))
+            val settlementCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(16, 14, 16, 14)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0xFFFFFFFF.toInt())
+                    cornerRadius = 18f
+                    setStroke(1, 0xFFDCE9E1.toInt())
+                }
+                elevation = 2f
+            }
+            settlementCard.addView(TextView(this).apply {
+                text = "فاکتور #$invoiceId"
+                textSize = 16f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(0xFF174D3C.toInt())
+                gravity = Gravity.RIGHT
+            })
+            settlementCard.addView(TextView(this).apply {
+                text = label
+                textSize = 14f
+                setTextColor(0xFF52665B.toInt())
+                gravity = Gravity.RIGHT
+                setPadding(0, 7, 0, 5)
+            })
+            settlementCard.addView(TextView(this).apply {
+                text = "مانده قابل تسویه: ${formatGrouped(remaining)} ریال"
+                textSize = 14f
+                setTypeface(Typeface.DEFAULT, Typeface.BOLD)
+                setTextColor(0xFF176B50.toInt())
+                gravity = Gravity.RIGHT
+            })
+            body.addView(settlementCard, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = 8
+            })
             btn("ثبت تسویه فاکتور #$invoiceId") {
                 ask("تسویه فاکتور #$invoiceId", listOf("مبلغ به ریال (حداکثر $remaining)", "روش: نقدی یا بانکی", "شرح (اختیاری)")) { values ->
                     val amount = parseLongField(values[0])
