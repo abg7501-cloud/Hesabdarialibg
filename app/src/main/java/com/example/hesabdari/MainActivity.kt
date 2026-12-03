@@ -1585,7 +1585,7 @@ private fun invoiceHistory() {
 
     private fun cashPeriodReport(kind: String, monthly: Boolean) {
         body.removeAllViews()
-        sectionTabs("گزارش \${if (monthly) "ماهانه" else "روزانه"} \${kind}")
+        sectionTabs("گزارش ${if (monthly) "ماهانه" else "روزانه"} ${kind}")
         val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val now = java.util.Calendar.getInstance()
         val fromCal = (now.clone() as java.util.Calendar).apply {
